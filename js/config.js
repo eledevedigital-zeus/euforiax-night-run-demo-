@@ -104,9 +104,9 @@
     products: products,
     utm: UTM,
     storeUrl: coupon.storeUrl,
-    /* PENDIENTE: subir legal/bases-y-condiciones.html a esta URL (Eledeve). La sección de privacidad tiene id="privacidad". */
-    termsUrl: 'https://eledeve.com.ar/efx-night-run/bases-y-condiciones/',
-    privacyUrl: 'https://eledeve.com.ar/efx-night-run/bases-y-condiciones/#privacidad',
+    /* PENDIENTE: crear en Tiendanube (Mi tienda → Páginas) la página «Bases y condiciones EFX Night Run» con el contenido de legal/; su URL debe ser esta. La sección de privacidad tiene id="privacidad". */
+    termsUrl: 'https://euforiax.com.ar/bases-y-condiciones-efx-night-run/',
+    privacyUrl: 'https://euforiax.com.ar/bases-y-condiciones-efx-night-run/#privacidad',
     developerUrl: 'https://eledeve.com.ar',
     defaultLang: 'es',
     findStyle: findStyle,

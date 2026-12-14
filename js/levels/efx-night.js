@@ -91,12 +91,16 @@ window.VS_LEVELS['efx-night'] = (function () {
       { kind: 'box', x: -10.25, z: 29.1, w: 1.3, d: 8.6, h: 1.0, rot: 0, model: 'queue' },
       { kind: 'box', x: 47.9, z: 9.25, w: 9.0, d: 1.3, h: 1.0, rot: 0, model: 'queue' },
       { kind: 'box', x: -10.25, z: -16.9, w: 1.3, d: 8.6, h: 1.0, rot: 0, model: 'queue' },
+      // kiosco EuforiaX de esquina (preservativos y lubricantes), frente a la calle principal
+      { kind: 'box', x: 10.15, z: 16.5, w: 1.5, d: 2.4, h: 2.9, rot: 0, model: 'kiosk', face: -PI / 2 },
       // autos estacionados junto al cordón
-      { kind: 'box', x: -5.6, z: -44, w: 1.9, d: 4.4, h: 1.45, rot: 0, model: 'car' },
-      { kind: 'box', x: 5.6, z: 42, w: 1.9, d: 4.4, h: 1.45, rot: PI, model: 'car' },
+      { kind: 'box', x: -5.6, z: -44, w: 1.9, d: 4.4, h: 1.45, rot: 0, model: 'car', variant: 'hatch' },
+      { kind: 'box', x: 5.6, z: 42, w: 1.9, d: 4.4, h: 1.45, rot: PI, model: 'car', variant: 'sedan' },
       { kind: 'box', x: 5.6, z: -52, w: 1.9, d: 4.4, h: 1.45, rot: PI, model: 'taxi' },
       { kind: 'box', x: -30, z: 4.6, w: 4.4, d: 1.9, h: 1.45, rot: PI / 2, model: 'car' },
       { kind: 'box', x: 32, z: -4.6, w: 4.4, d: 1.9, h: 1.45, rot: -PI / 2, model: 'taxi' },
+      // camioneta ploteada EuforiaX estacionada frente a CLUB EFX
+      { kind: 'box', x: 5.5, z: -35, w: 2.0, d: 5.0, h: 2.3, rot: PI, model: 'van' },
       // puesto de panchos / food truck en la transversal oeste
       { kind: 'box', x: -48, z: -7.6, w: 5.2, d: 2.3, h: 2.9, rot: 0, model: 'truck' },
       // bolardos de la esquina
@@ -155,9 +159,25 @@ window.VS_LEVELS['efx-night'] = (function () {
         { x: 21, y: 16, z: 21, rot: -3 * PI / 4, w: 24, h: 6.5 },
         { x: -20.5, y: 9, z: -50, rot: PI / 2, w: 15, h: 4, store: true },
       ],
+      // v3: la dirección web en grande — mural pintado frente al spawn, cinta LED corrida que dobla la esquina de la torre
+      // y carteles de neón en las azoteas
+      murals: [{ x: SW + 0.06, z: -51, rot: -PI / 2, w: 20, h: 7.5, y: 8.05 }],
+      tickers: [
+        { x: SW + 0.02, z: -66.5, rot: -PI / 2, w: 59, h: 1.3, y: 18.2 },
+        { x: 20.5, z: -35.98, rot: 0, w: 19, h: 1.3, y: 18.2, u0: 59 / (1.3 * 16) },
+      ],
+      urlSigns: [
+        { x: 13.5, y: 22, z: -60, rot: -PI / 2, w: 16 },
+        { x: -13.5, y: 18, z: 72, rot: PI / 2, w: 14 },
+      ],
+      // tiendas EuforiaX chicas en planta baja (transversal y calle principal norte)
+      miniStores: [
+        { x: 48, z: -CW, rot: 0, w: 8, seed: 2 },
+        { x: SW, z: 30, rot: -PI / 2, w: 8, seed: 5 },
+      ],
       // pantallas LED animadas (EFX15 · 15% OFF / SENTÍ LA LIBERTAD / euforiax.com.ar)
       screens: [
-        { x: SW + 0.08, y: 10.5, z: -52, rot: -PI / 2, w: 9, h: 5 },
+        { x: -SW - 0.08, y: 10, z: -80, rot: PI / 2, w: 9, h: 5 },
         { x: -SW - 0.08, y: 9.5, z: 42, rot: PI / 2, w: 9, h: 5 },
         { x: 38, y: 9, z: -CW - 0.08, rot: 0, w: 10, h: 5 },
         { x: 28, y: 9, z: CW + 0.08, rot: PI, w: 9, h: 5 },

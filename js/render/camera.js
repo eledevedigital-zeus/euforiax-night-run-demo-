@@ -46,6 +46,8 @@
   function create(camera) {
     var S = { init: false, yaw: 0, yawV: 0, fx: 0, fy: 0, fz: 0, lx: 0, ly: 0, lz: 0, spdN: 0, air: 0, door: 0, free: 0, freeT: 0, orbit: 0, shot: -1, dDist: 4.6, dUp: 1.3, dLook: 1.28, dFov: 44, side: 1, fov: CFG.fovBase, pf: 1, t: 0, doorHd: 0, ang: 0, hold: false, wasDoor: false };
     var pos = new T.Vector3(), look = new T.Vector3();
+    // FOV vertical según el formato de pantalla: en vertical se abre (más mundo a los costados), en apaisado muy ancho se cierra un poco (sin ojo de pez)
+    function aspectFov() { var a = camera.aspect || 1; return a < 1 ? clamp((1 - a) * 22, 0, 11) : (a > 1.8 ? -clamp((a - 1.8) * 9, 0, 6) : 0); }
     function portraitFactor() { var a = camera.aspect || 1; return a < 1 ? clamp(1 + (1 - a) * 0.75, 1, 1.45) : 1; }
 
     function compute(st, dt, snap) {
@@ -121,7 +123,7 @@
       look.set(S.lx, S.ly, S.lz);
       camera.position.copy(pos); camera.lookAt(look);
 
-      var fovT = lerp(lerp(CFG.fovBase + (CFG.fovRun - CFG.fovBase) * S.spdN, CFG.fovBase - 4, f), S.dFov, d);
+      var fovT = lerp(lerp(CFG.fovBase + (CFG.fovRun - CFG.fovBase) * S.spdN, CFG.fovBase - 4, f), S.dFov, d) + aspectFov();
       S.fov = snap || S.cut ? fovT : damp(S.fov, fovT, 3, dt);
       S.cut = false;
       if (Math.abs(camera.fov - S.fov) > 0.02) { camera.fov = S.fov; camera.updateProjectionMatrix(); }

@@ -70,6 +70,13 @@
   // ---------------------------------------------------------------- locales de planta baja (atlas 4x2, celda 256x160 ≈ 6 x 3.75 m)
   VT.SHOPS = 8;
   VT.shopUV = (i) => { const cx = i % 4, cy = Math.floor(i / 4); return [cx / 4, 1 - (cy + 1) / 2, (cx + 1) / 4, 1 - cy / 2]; };
+  function lightbox(g, h, X, Y) {
+    g.fillStyle = '#0a0607'; g.fillRect(X + 4, Y + 4, 248, 40); g.strokeStyle = '#d8d4dc'; g.lineWidth = 2; g.strokeRect(X + 5, Y + 5, 246, 38);
+    h.fillStyle = '#000'; h.fillRect(X + 4, Y + 4, 248, 40);
+    if (logoOK()) { drawLogo(g, X + 82, Y + 24, 140, 30, 4); drawLogo(h, X + 82, Y + 24, 140, 30, 10); }
+    else { g.save(); g.textBaseline = 'middle'; wordmark(g, X + 82, Y + 26, 130, 24); g.restore(); h.save(); h.textBaseline = 'middle'; wordmark(h, X + 82, Y + 26, 130, 24); h.restore(); }
+    for (const q of [g, h]) { q.fillStyle = '#e0102a'; q.fillRect(X + 160, Y + 12, 2, 24); fit(q, 'bienestar sexual', 16, 78, BODY, '600 '); q.textAlign = 'left'; q.textBaseline = 'middle'; q.fillStyle = '#fff2ea'; q.fillText('bienestar sexual', X + 168, Y + 25); q.textAlign = 'center'; }
+  }
   VT.shops = function () {
     const W = 1024, H = 320, a = canvas(W, H), e = canvas(W, H), g = a.getContext('2d'), h = e.getContext('2d'), r = rng(4242);
     const storeCells = [];
@@ -77,7 +84,7 @@
     const cells = [
       { kind: 'shutter', tag: '#e0102a', text: 'EUFORIAX' }, { kind: 'shop', name: 'KIOSCO 24H', bg: '#2a2f3a', glow: '#fff1c2', sign: '#ffe14d' },
       { kind: 'bar', name: 'BAR', glow: '#ffb35c', sign: '#ff7a3d' }, { kind: 'shutter', tag: '#ff8a1e', text: 'AMOR ES AMOR' },
-      { kind: 'shop', name: 'PIZZA', bg: '#3a1e1a', glow: '#ffd08a', sign: '#ff3b3b' }, { kind: 'store', name: 'EUFORIAX', glow: '#ff8a7a', sign: '#ff2236' },
+      { kind: 'shop', name: 'PIZZA', bg: '#3a1e1a', glow: '#ffd08a', sign: '#ff3b3b' }, { kind: 'store', name: 'EUFORIAX', bg: '#f4ece2', glow: '#fff0dc', sign: '#ff2236' },
       { kind: 'shop', name: 'TATTOO', bg: '#12121a', glow: '#99ffff', sign: '#2ee6ff' }, { kind: 'shop', name: 'FARMACIA', bg: '#e9f2ea', glow: '#e9fff0', sign: '#24d36a' },
     ];
     cells.forEach((c, i) => {
@@ -87,10 +94,13 @@
       if (c.kind === 'shutter') {
         for (let y = Y + 22; y < Y + 160; y += 6) { g.fillStyle = (y / 6) % 2 ? '#6d6c74' : '#5c5b63'; g.fillRect(X + 10, y, 236, 6); }
         g.fillStyle = '#3b3a42'; g.fillRect(X + 10, Y + 12, 236, 12);
-        g.lineWidth = 7; g.lineCap = 'round'; g.strokeStyle = c.tag; g.beginPath();
+        if (!(c.text === 'EUFORIAX' && logoOK())) { g.lineWidth = 7; g.lineCap = 'round'; g.strokeStyle = c.tag; g.beginPath();
         for (let k = 0; k < 5; k++) { const sx = X + 40 + k * 38, sy = Y + 90 + (r() - 0.5) * 30; g.moveTo(sx, sy); g.quadraticCurveTo(sx + 20, sy - 40 * r(), sx + 30, sy + 20 * (r() - 0.5)); }
-        g.stroke(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
-        if (c.text) {   // graffiti con letras gordas
+        g.stroke(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
+        if (c.text === 'EUFORIAX' && logoOK()) {   // logo oficial como esténcil pintado sobre la persiana
+          g.save(); g.translate(X + 128, Y + 92); g.rotate(-0.05); stencilLogo(g, 0, 0, 220, 70, '#ff2a3a'); g.restore();
+          storeCells.push([X, Y, 'stencil']);
+        } else if (c.text) {   // graffiti con letras gordas
           g.save(); g.translate(X + 128, Y + 92); g.rotate(-0.08); fit(g, c.text, 54, 220); g.textAlign = 'center'; g.textBaseline = 'middle';
           g.lineJoin = 'round'; g.lineWidth = 10; g.strokeStyle = '#140608'; g.strokeText(c.text, 0, 0); g.fillStyle = c.tag; g.fillText(c.text, 0, 0);
           g.lineWidth = 2; g.strokeStyle = '#fff4e8'; g.strokeText(c.text, 0, 0); g.restore();
@@ -99,9 +109,10 @@
       } else {
         g.fillStyle = '#1b1922'; g.fillRect(X + 6, Y + 6, 244, 34);
         fit(g, c.name, 26, 220); g.textAlign = 'center'; g.textBaseline = 'middle';
-        if (c.name === 'EUFORIAX') storeCells.push([X, Y]);
-        if (c.name === 'EUFORIAX' && logoOK()) { drawLogo(g, X + 128, Y + 23, 210, 30, 6); drawLogo(h, X + 128, Y + 23, 210, 30, 12); }
-        else {
+        if (c.kind === 'store') storeCells.push([X, Y]);
+        if (c.kind === 'store') {   // caja de luz retroiluminada: logo oficial + «bienestar sexual»
+          lightbox(g, h, X, Y);
+        } else {
         g.fillStyle = c.sign; g.fillText(c.name, X + 128, Y + 24);
         h.font = g.font; h.textAlign = 'center'; h.textBaseline = 'middle'; h.shadowColor = c.sign; h.shadowBlur = 12; h.fillStyle = c.sign; h.fillText(c.name, X + 128, Y + 24); h.shadowBlur = 0;
         }
@@ -119,11 +130,11 @@
     });
     noise(g, W, H, 3000, r, 0.1);
     const ta = tex(a), te = tex(e);
-    if (!logoOK()) live.push(() => {          // el logo llegó después: lo estampamos en los carteles de la tienda
+    if (!logoOK()) live.push(() => {          // el logo llegó después: caja de luz y esténcil con el logo oficial
       if (!logoOK()) return;
-      storeCells.forEach(([X, Y]) => {
-        g.fillStyle = '#1b1922'; g.fillRect(X + 6, Y + 6, 244, 34); h.fillStyle = '#000'; h.fillRect(X + 6, Y + 6, 244, 34);
-        drawLogo(g, X + 128, Y + 23, 210, 30, 6); drawLogo(h, X + 128, Y + 23, 210, 30, 12);
+      storeCells.forEach(([X, Y, k]) => {
+        if (k === 'stencil') { for (let y = Y + 22; y < Y + 160; y += 6) { g.fillStyle = (y / 6) % 2 ? '#6d6c74' : '#5c5b63'; g.fillRect(X + 10, y, 236, 6); } g.save(); g.translate(X + 128, Y + 92); g.rotate(-0.05); stencilLogo(g, 0, 0, 220, 70, '#ff2a3a'); g.restore(); }
+        else lightbox(g, h, X, Y);
       });
       ta.needsUpdate = true; te.needsUpdate = true;
     });
@@ -145,6 +156,7 @@
         const tw = g.measureText(name).width;
         g.shadowColor = alt; g.shadowBlur = 22; g.strokeStyle = alt; g.lineWidth = 8; g.lineCap = 'round';
         g.beginPath(); g.moveTo(W / 2 - tw / 2, RH - 30); g.lineTo(W / 2 + tw / 2, RH - 30); g.stroke();
+        if (c.id === 'club-efx' && logoOK()) drawLogo(g, W - 150, RH - 34, 200, 40, 12);
         if (c.id !== 'pride-room' && tw < W - 200) { flameIcon(g, W / 2 - tw / 2 - 60, RH / 2 + 30, 70, alt, 24); flameIcon(g, W / 2 + tw / 2 + 60, RH / 2 + 30, 70, alt, 24); }
         g.restore();
       });
@@ -176,6 +188,14 @@
   function drawLogo(g, cx, cy, maxW, hgt, glow = 22) {
     const r = LOGO.naturalWidth / LOGO.naturalHeight; let w = Math.min(maxW, hgt * r), hh = w / r;
     g.save(); g.shadowColor = '#ff4a1e'; g.shadowBlur = glow; g.drawImage(LOGO, cx - w / 2, cy - hh / 2, w, hh); g.shadowBlur = 0; g.drawImage(LOGO, cx - w / 2, cy - hh / 2, w, hh); g.restore();
+  }
+  // logo como esténcil pintado con aerosol: silueta del logo en un solo color, con bordes rociados
+  function stencilLogo(g, cx, cy, maxW, hgt, color) {
+    const r = LOGO.naturalWidth / LOGO.naturalHeight, w = Math.min(maxW, hgt * r), hh = w / r;
+    const c = canvas(Math.ceil(w) + 8, Math.ceil(hh) + 8), q = c.getContext('2d');
+    q.drawImage(LOGO, 4, 4, w, hh); q.globalCompositeOperation = 'source-in'; q.fillStyle = color; q.fillRect(0, 0, c.width, c.height);
+    g.save(); g.globalAlpha = 0.35; g.shadowColor = color; g.shadowBlur = 6; g.drawImage(c, cx - c.width / 2 + 2, cy - c.height / 2 + 2); g.restore();
+    g.save(); g.globalAlpha = 0.92; g.drawImage(c, cx - c.width / 2, cy - c.height / 2); g.restore();
   }
   function wordmark(g, cx, cy, maxW, size) {
     if (logoOK()) { drawLogo(g, cx, cy - size * 0.05, maxW, size * 1.15); return; }
@@ -338,7 +358,7 @@
         g.textBaseline = 'middle'; wordmark(g, X + 128, 64, 220, 46);
         g.textAlign = 'center'; fit(g, big, 64, 220); g.fillStyle = '#fff6ee'; g.shadowColor = '#ff2236'; g.shadowBlur = 16; g.fillText(big, X + 128, 330); g.shadowBlur = 0;
         g.font = `700 22px ${BODY}`; g.fillStyle = '#ffd9c8'; g.fillText(small, X + 128, 380);
-        g.font = `600 20px ${BODY}`; g.fillStyle = '#ffffff'; g.fillText('euforiax.com.ar', X + 128, 470);
+        g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(X, 440, 256, 52); fit(g, 'euforiax.com.ar', 34, 236, BODY, '800 '); g.fillStyle = '#ffffff'; g.fillText('euforiax.com.ar', X + 128, 467);
         g.fillStyle = '#ff2bd6'; g.fillRect(X + 88, 492, 80, 4);
         g.restore();
       };
@@ -423,7 +443,7 @@
       const q = g.createLinearGradient(0, 0, S, 0); q.addColorStop(0, '#1a0206'); q.addColorStop(0.5, '#e0102a'); q.addColorStop(1, '#1a0206'); g.fillStyle = q; g.fillRect(0, 640, S, 128);
       g.textAlign = 'center'; fit(g, 'BIENESTAR SEXUAL · JUGUETES · LENCERÍA · +18', 46, S - 80, BODY, '800 '); g.fillStyle = '#fff'; g.fillText('BIENESTAR SEXUAL · JUGUETES · LENCERÍA · +18', S / 2, 704);
       // pared del fondo: rosa claro con logo y fueguitos
-      const w = g.createLinearGradient(0, 768, 0, S); w.addColorStop(0, '#fff3f0'); w.addColorStop(1, '#ffd6dc'); g.fillStyle = w; g.fillRect(0, 768, S, 256);
+      const w = g.createLinearGradient(0, 768, 0, S); w.addColorStop(0, '#fbf5ee'); w.addColorStop(1, '#efe2d4'); g.fillStyle = w; g.fillRect(0, 768, S, 256);
       g.globalAlpha = 0.18; for (let k = 0; k < 14; k++) flameIcon(g, 40 + k * 72, 1010 - (k % 2) * 30, 60, '#e0102a', 0); g.globalAlpha = 1;
       g.textBaseline = 'middle'; g.save(); g.shadowBlur = 0; wordmark(g, S / 2, 880, 560, 96); g.restore();
       g.fillStyle = '#3a0a10'; g.font = `700 26px ${BODY}`; g.textAlign = 'center'; g.fillText('euforiax.com.ar', S / 2, 960);
@@ -433,5 +453,121 @@
     paint();
     live.push(paint);
     return t;
+  };
+
+  // dirección web y carteles chicos (atlas 1024x2048, filas de 128 px; fondo transparente salvo placas y mural):
+  // vinilo, neón, placa, cabecera y cartelito del kiosco, caja de luz «bienestar sexual», mural pintado 1024x384
+  const U2 = (y0, y1) => [0, 1 - y1 / 2048, 1, 1 - y0 / 2048];
+  VT.URL_UV = { vinyl: U2(0, 128), neon: U2(128, 256), plaque: U2(256, 384), kiosk: U2(384, 512), kiosk2: U2(512, 640), lightbox: U2(640, 768), mural: U2(768, 1152) };
+  VT.urlAtlas = function () {
+    const URL = 'euforiax.com.ar';
+    return textTex(1024, 2048, (g, W) => {
+      g.clearRect(0, 0, W, 2048); g.textBaseline = 'middle'; g.textAlign = 'center';
+      // vinilo: url + bienestar sexual, blanco, un fueguito rojo
+      g.font = `800 64px ${BODY}`; const uw = g.measureText(URL).width;
+      g.font = `500 40px ${BODY}`; const bw = g.measureText('  ·  bienestar sexual').width;
+      const x0 = W / 2 - (uw + bw) / 2 + 20;
+      g.textAlign = 'left'; g.font = `800 64px ${BODY}`; g.fillStyle = '#ffffff'; g.fillText(URL, x0, 66);
+      g.font = `500 40px ${BODY}`; g.fillStyle = 'rgba(255,255,255,.92)'; g.fillText('  ·  bienestar sexual', x0 + uw, 70);
+      flameIcon(g, x0 - 40, 100, 66, '#e0102a', 0);
+      g.textAlign = 'center';
+      // neón
+      fit(g, URL, 96, W - 120, BODY, '800 ');
+      g.shadowColor = '#ff2236'; g.shadowBlur = 30; g.fillStyle = '#ff3a3a'; g.fillText(URL, W / 2, 192); g.fillText(URL, W / 2, 192);
+      g.shadowBlur = 8; g.fillStyle = '#fff1ea'; g.fillText(URL, W / 2, 192); g.shadowBlur = 0;
+      // placa negra con borde de cromo
+      const plate = (Y, draw) => { g.fillStyle = '#080506'; g.fillRect(4, Y + 4, W - 8, 120); g.strokeStyle = '#c8c4cc'; g.lineWidth = 5; g.strokeRect(8, Y + 8, W - 16, 112); g.fillStyle = '#e0102a'; g.fillRect(8, Y + 110, W - 16, 6); draw(Y + 62); };
+      plate(256, (cy) => { fit(g, URL, 80, W - 260, BODY, '800 '); g.fillStyle = '#ffffff'; g.fillText(URL, W / 2 + 30, cy); flameIcon(g, 110, cy + 38, 84, '#ff4a1e', 14); });
+      // kiosco: logo + PRESERVATIVOS · LUBRICANTES
+      plate(384, (cy) => {
+        if (logoOK()) drawLogo(g, 190, cy - 2, 300, 84, 10); else wordmark(g, 190, cy, 300, 60);
+        g.fillStyle = '#e0102a'; g.fillRect(352, cy - 36, 4, 72);
+        fit(g, 'PRESERVATIVOS · LUBRICANTES', 52, W - 420, DISPLAY); g.textAlign = 'left'; g.fillStyle = '#fff4ec'; g.fillText('PRESERVATIVOS · LUBRICANTES', 380, cy + 2); g.textAlign = 'center';
+      });
+      // kiosco: Cuidate, disfrutá · url (fondo rojo)
+      g.fillStyle = '#c0001c'; g.fillRect(4, 516, W - 8, 120);
+      g.font = `900 56px ${DISPLAY}`; g.fillStyle = '#ffffff'; g.textAlign = 'left'; g.fillText('Cuidate, disfrutá', 40, 576);
+      g.font = `800 40px ${BODY}`; g.textAlign = 'right'; g.fillStyle = '#ffe4d8'; g.fillText(URL, W - 40, 580); g.textAlign = 'center';
+      // caja de luz de la tienda: fondo negro satinado, logo grande, «bienestar sexual»
+      { const Y = 640, q = g.createLinearGradient(0, Y, 0, Y + 128); q.addColorStop(0, '#16090c'); q.addColorStop(1, '#050304'); g.fillStyle = q; g.fillRect(0, Y, W, 128);
+        g.strokeStyle = '#d8d4dc'; g.lineWidth = 6; g.strokeRect(5, Y + 5, W - 10, 118);
+        if (logoOK()) drawLogo(g, 330, Y + 62, 560, 96, 14); else wordmark(g, 330, Y + 66, 520, 80);
+        g.fillStyle = '#e0102a'; g.fillRect(640, Y + 30, 4, 68);
+        fit(g, 'bienestar sexual', 46, W - 700, BODY, '600 '); g.textAlign = 'left'; g.fillStyle = '#fff2ea'; g.fillText('bienestar sexual', 668, Y + 66); g.textAlign = 'center'; }
+      // mural pintado (opaco)
+      g.save(); g.translate(0, 768);
+      const H = 384, q = g.createLinearGradient(0, 0, 0, H); q.addColorStop(0, '#120708'); q.addColorStop(1, '#2a070c'); g.fillStyle = q; g.fillRect(0, 0, W, H);
+      for (let y = 0; y < H; y += 16) for (let x = (y / 16) % 2 ? 0 : 24; x < W; x += 48) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x, y + 14, 46, 2); g.fillRect(x + 46, y, 2, 16); }
+      const fg = g.createLinearGradient(0, H, 0, H * 0.35); fg.addColorStop(0, 'rgba(255,70,20,.6)'); fg.addColorStop(1, 'rgba(255,70,20,0)'); g.fillStyle = fg; g.fillRect(0, H * 0.35, W, H * 0.65);
+      for (let k = 0; k < 15; k++) flameIcon(g, 20 + k * 70, H + 8, 50 + 30 * Math.abs(Math.sin(k * 2.3)), k % 3 ? '#ff4a14' : '#e0102a', 6);
+      wordmark(g, W / 2, 86, 560, 100);
+      fit(g, URL, 140, W - 90, BODY, '900 '); g.lineJoin = 'round';
+      g.fillStyle = '#e0102a'; g.fillText(URL, W / 2 + 8, 228 + 8);
+      g.lineWidth = 16; g.strokeStyle = '#0a0405'; g.strokeText(URL, W / 2, 228);
+      g.fillStyle = '#fff3e4'; g.fillText(URL, W / 2, 228);
+      g.font = `900 34px ${DISPLAY}`; g.lineWidth = 6; g.strokeStyle = '#0a0405'; g.strokeText('SENTÍ LA LIBERTAD  ·  ENVÍOS DISCRETOS', W / 2, 306); g.fillStyle = '#ffd2c0'; g.fillText('SENTÍ LA LIBERTAD  ·  ENVÍOS DISCRETOS', W / 2, 306);
+      g.restore();
+    }, { aniso: 16 });
+  };
+  // cinta LED corrida (2048x128, repetible en u): texto en puntos rojos/ámbar
+  VT.ticker = function () {
+    const W = 2048, H = 128;
+    const t = textTex(W, H, (g) => {
+      g.fillStyle = '#060203'; g.fillRect(0, 0, W, H);
+      const items = ['euforiax.com.ar', '·', 'EFX15 · 15% OFF', '·', 'euforiax.com.ar', '·', 'SENTÍ LA LIBERTAD', '·'];
+      g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `900 78px ${BODY}`;
+      const ws = items.map(s => g.measureText(s).width + 50), tot = ws.reduce((a, b) => a + b, 0), k = W / tot;
+      let x = 25;
+      items.forEach((s, i) => {
+        g.save(); g.translate(x, 0); g.scale(k, 1);
+        g.shadowColor = '#ff2a1e'; g.shadowBlur = 14; g.fillStyle = /euforiax/.test(s) ? '#ffffff' : i % 4 === 2 ? '#ff8a2a' : '#ff3a2a';
+        g.fillText(s, 0, H / 2 + 4); g.restore(); x += ws[i] * k;
+      });
+      g.shadowBlur = 0; g.fillStyle = 'rgba(0,0,0,.55)';
+      for (let y = 0; y < H; y += 6) g.fillRect(0, y + 4, W, 2);
+      for (let xx = 0; xx < W; xx += 6) g.fillRect(xx + 4, 0, 2, H);
+    }, { repeat: true, aniso: 8 });
+    return t;
+  };
+
+  // vehículos (1024x512): ploteo lateral de la camioneta EuforiaX, puerta trasera, patentes Mercosur y cartel de taxi
+  VT.CAR_UV = {
+    wrap: [0, 0.5, 1, 1], rear: [0, 0, 0.5, 0.5],
+    plate: (i) => [0.5, 1 - (256 + (i + 1) * 64) / 512, 0.75, 1 - (256 + i * 64) / 512],
+    taxi: [0.75, 1 - 320 / 512, 1, 1 - 256 / 512], libre: [0.75, 1 - 384 / 512, 1, 1 - 320 / 512],
+  };
+  VT.carAtlas = function () {
+    return textTex(1024, 512, (g) => {
+      // lateral
+      g.save(); g.beginPath(); g.rect(0, 0, 1024, 256); g.clip();
+      let q = g.createLinearGradient(0, 0, 1024, 0); q.addColorStop(0, '#0a0607'); q.addColorStop(0.55, '#14070a'); q.addColorStop(1, '#b0001c'); g.fillStyle = q; g.fillRect(0, 0, 1024, 256);
+      q = g.createLinearGradient(0, 256, 0, 120); q.addColorStop(0, 'rgba(255,80,20,.55)'); q.addColorStop(1, 'rgba(255,80,20,0)'); g.fillStyle = q; g.fillRect(0, 120, 1024, 136);
+      for (let k = 0; k < 16; k++) flameIcon(g, 30 + k * 66, 262, 70 + 50 * Math.abs(Math.sin(k * 1.7)), k % 3 ? '#ff4a14' : '#e0102a', 10);
+      g.textBaseline = 'middle'; wordmark(g, 420, 92, 640, 110);
+      g.textAlign = 'left'; g.font = `800 34px ${BODY}`; g.fillStyle = '#ffffff'; g.fillText('euforiax.com.ar', 110, 176);
+      g.font = `900 30px ${DISPLAY}`; g.fillStyle = '#ffd9c8'; g.textAlign = 'right'; g.fillText('SENTÍ LA LIBERTAD', 1000, 176);
+      g.fillStyle = '#ff2bd6'; g.fillRect(110, 202, 90, 5);
+      g.restore();
+      // puertas traseras
+      g.save(); g.beginPath(); g.rect(0, 256, 512, 256); g.clip();
+      g.fillStyle = '#0c0608'; g.fillRect(0, 256, 512, 256);
+      q = g.createLinearGradient(0, 512, 0, 380); q.addColorStop(0, 'rgba(255,60,20,.6)'); q.addColorStop(1, 'rgba(255,60,20,0)'); g.fillStyle = q; g.fillRect(0, 380, 512, 132);
+      for (let k = 0; k < 8; k++) flameIcon(g, 30 + k * 64, 518, 60 + 30 * Math.abs(Math.sin(k)), '#ff4a14', 8);
+      g.textBaseline = 'middle'; wordmark(g, 256, 340, 400, 64);
+      g.textAlign = 'center'; g.font = `900 46px ${DISPLAY}`; g.fillStyle = '#fff'; g.fillText('EFX15 · 15% OFF', 256, 420);
+      g.fillStyle = '#000'; g.fillRect(254, 256, 4, 256);
+      g.restore();
+      // patentes (fondo blanco, franja azul Mercosur)
+      ['AE 015 FX', 'EF 069 XX'].forEach((t, i) => {
+        const X = 512, Y = 256 + i * 64;
+        g.fillStyle = '#f4f4f0'; g.fillRect(X, Y, 256, 64); g.fillStyle = '#123a8c'; g.fillRect(X, Y, 256, 14);
+        g.fillStyle = '#fff'; g.font = `700 10px ${BODY}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('REPÚBLICA ARGENTINA', X + 128, Y + 7);
+        g.fillStyle = '#111'; g.font = `900 38px ${BODY}`; g.fillText(t, X + 128, Y + 40);
+        g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(X + 2, Y + 2, 252, 60);
+      });
+      // cartel de techo del taxi + «LIBRE»
+      g.fillStyle = '#f6c71a'; g.fillRect(768, 256, 256, 64); g.fillStyle = '#111'; g.font = `900 44px ${DISPLAY}`; g.textAlign = 'center'; g.fillText('TAXI', 896, 290);
+      g.fillStyle = '#1a0406'; g.fillRect(768, 320, 256, 64); g.fillStyle = '#ff2a2a'; g.shadowColor = '#ff2a2a'; g.shadowBlur = 12; g.font = `900 40px ${DISPLAY}`; g.fillText('LIBRE', 896, 354); g.shadowBlur = 0;
+    }, { aniso: 8 });
   };
 })(typeof window !== 'undefined' ? window : globalThis);

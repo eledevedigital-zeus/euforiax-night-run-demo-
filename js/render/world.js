@@ -102,6 +102,7 @@ window.VS_World = (() => {
     cone: new T.ConeGeometry(0.5, 1, 8, 1),
     sphere: new T.SphereGeometry(0.5, 10, 7),
     torus: new T.TorusGeometry(0.5, 0.18, 6, 14),
+    bulb: new T.SphereGeometry(0.5, 6, 4),
   };
   function box(b, M, x, y, z, w, h, d, color, ry = 0, rx = 0, rz = 0) { b.addGeo(G.box, place(M, x, y, z, w, h, d, ry, rx, rz), color); }
   function cyl(b, M, x, y, z, r, h, color, geo = G.cyl) { b.addGeo(geo, place(M, x, y, z, r * 2, h, r * 2), color); }
@@ -277,7 +278,7 @@ window.VS_World = (() => {
       M.letterFace = tx(VT.letterFace());
       // v2: tienda, cartel de neón de techo, pantallas LED, banners, charcos, logo pintado y fueguitos
       if (VT.storeAtlas) {
-        M.store = tr(new T.MeshBasicMaterial({ map: tx(VT.storeAtlas('assets/productos/')), color: new T.Color(0.95, 0.95, 0.95) }));
+        M.store = tr(new T.MeshBasicMaterial({ map: tx(VT.storeAtlas('assets/productos/')), color: new T.Color(0.8, 0.8, 0.8) }));
         M.roof = tr(pulseify(new T.MeshBasicMaterial({ map: tx(VT.neonWordmark()), transparent: true, depthWrite: false, toneMapped: false, color: new T.Color(1.8, 1.8, 1.8) }), 'roof', 1.0));
         const led = VT.ledScreens(); tx(led.map); ctx.led = led;
         M.screens = tr(new T.MeshBasicMaterial({ map: led.map, toneMapped: false, color: new T.Color(1.35, 1.35, 1.35) }));
@@ -291,6 +292,20 @@ window.VS_World = (() => {
       M.facade = M.solid; M.shops = M.solid; M.signs = M.glow; M.billboards = M.glow; M.flag = M.solid; M.mural = M.solid;
       M.points = null;
     }
+    // autos: pintura con laca (clearcoat), vidrios oscuros que reflejan el cielo, calcos (ploteo, patentes, cartel de taxi)
+    const envC = M.chrome.envMap || null;
+    M.carpaint = tr(new T.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05, envMap: envC, envMapIntensity: 0.55 }));
+    M.carglass = tr(new T.MeshStandardMaterial({ color: '#04060a', metalness: 0.35, roughness: 0.06, envMap: envC, envMapIntensity: 0.2 }));
+    M.cardecal = (VT && VT.carAtlas) ? tr(new T.MeshStandardMaterial({ map: tx(VT.carAtlas()), metalness: 0.2, roughness: 0.35, envMap: envC, envMapIntensity: 0.6, emissive: new T.Color('#ffffff'), emissiveIntensity: 0.12, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })) : M.solid;
+    if (M.cardecal.map) M.cardecal.emissiveMap = M.cardecal.map;
+    // v3: dirección web (vinilo, neón, placa, mural), cinta LED corrida y vidrios de locales
+    if (VT && VT.urlAtlas) {
+      M.url = tr(new T.MeshBasicMaterial({ map: tx(VT.urlAtlas()), vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+      ctx.tickerTex = tx(VT.ticker());
+      M.ticker = tr(new T.MeshBasicMaterial({ map: ctx.tickerTex, toneMapped: false, color: new T.Color(1.6, 1.6, 1.6) }));
+    }
+    M.url = M.url || M.glow; M.ticker = M.ticker || M.glow;
+    M.shopglass = tr(new T.MeshStandardMaterial({ color: '#2a2228', metalness: 0.9, roughness: 0.04, envMap: envC, envMapIntensity: 0.9, transparent: true, opacity: 0.2, depthWrite: false }));
     M.store = M.store || M.glow; M.roof = M.roof || M.glow; M.screens = M.screens || M.glow; M.banners = M.banners || M.solid; M.puddle = M.puddle || M.metal; M.logo = M.logo || M.paint;
     return M;
   }
@@ -326,7 +341,8 @@ window.VS_World = (() => {
   const BUILDERS = {
     solid: 'solid', metal: 'metal', asphalt: 'asphalt', sidewalk: 'sidewalk', paint: 'paint', glow: 'glow', add: 'add',
     facade: 'facade', shops: 'shops', signs: 'signs', billboards: 'billboards', chrome: 'chrome', flag: 'flag', mural: 'mural',
-    store: 'store', roof: 'roof', screens: 'screens', banners: 'banners', puddle: 'puddle', logo: 'logo',
+    store: 'store', roof: 'roof', screens: 'screens', banners: 'banners', puddle: 'puddle', logo: 'logo', carpaint: 'carpaint', carglass: 'carglass', cardecal: 'cardecal',
+    url: 'url', ticker: 'ticker', shopglass: 'shopglass',
   };
   function makeContext(lv) {
     ctx = { level: lv, rnd: rng(hash(lv.id || 'efx')), builders: {}, points: { pos: [], col: [], size: [], ph: [] }, flames: { pos: [], col: [], size: [], ph: [] }, updaters: [], lights: [], letters: [], beams: [], lightK: 1 };
@@ -342,7 +358,7 @@ window.VS_World = (() => {
     const order = { asphalt: 0, sidewalk: 1, paint: 2, solid: 3, metal: 4, facade: 5, shops: 6, chrome: 7, flag: 8, mural: 9, glow: 10, signs: 11, billboards: 12, add: 13 };
     Object.keys(ctx.builders).forEach((k) => {
       const mat = ctx.M[BUILDERS[k] || k]; if (!mat) return;
-      const mesh = ctx.builders[k].build(mat, { renderOrder: k === 'add' ? 5 : k === 'signs' || k === 'roof' ? 6 : k === 'logo' || k === 'puddle' ? 1 : undefined });
+      const mesh = ctx.builders[k].build(mat, { renderOrder: k === 'add' ? 5 : k === 'signs' || k === 'roof' || k === 'url' ? 6 : k === 'shopglass' ? 4 : k === 'logo' || k === 'puddle' ? 1 : undefined });
       if (!mesh) return;
       mesh.name = 'efx-' + k; mesh.userData.order = order[k];
       disposables.push(mesh.geometry); root.add(mesh);
@@ -478,6 +494,28 @@ window.VS_World = (() => {
     for (const r of lv.playArea || []) { const q = norm4(r); if (x >= q.x1 - 1.5 && x <= q.x2 + 1.5 && z >= q.z1 - 1.5 && z <= q.z2 + 1.5) return true; }
     return false;
   }
+  // rectángulos de cartelería sobre fachadas (para no tapar con marcos de ventana / balcones)
+  function decorRects(lv) {
+    if (ctx.decorR) return ctx.decorR;
+    const D = lv.decor || {}, out = [];
+    const push = (o, w, h, y) => out.push({ x: o.x, z: o.z, rot: o.rot || 0, w: w + 1.2, y0: y - h / 2 - 0.6, y1: y + h / 2 + 0.6 });
+    for (const o of D.screens || []) push(o, o.w || 8, o.h || 4.5, o.y);
+    for (const o of D.banners || []) push(o, o.w || 1.9, o.h || 7.4, o.y || 8);
+    for (const o of D.billboards || []) push(o, o.w || 12, o.h || 5, o.y);
+    for (const o of D.murals || []) push(o, o.w, o.h, o.y);
+    for (const o of D.tickers || []) push(o, o.w, o.h + 0.6, o.y);
+    for (const o of D.pride || []) if (o.kind === 'mural') push(o, o.w || 20, o.h || 8, (o.h || 8) / 2 + 0.6);
+    return (ctx.decorR = out);
+  }
+  function decorHit(lv, x, z, y0, y1, hw) {
+    for (const r of decorRects(lv)) {
+      const dx = x - r.x, dz = z - r.z, tn = Math.abs(dx * Math.sin(r.rot) + dz * Math.cos(r.rot)), tt = Math.abs(dx * Math.cos(r.rot) - dz * Math.sin(r.rot));
+      if (tn < 1.5 && tt < r.w / 2 + (hw || 0) && y1 > r.y0 && y0 < r.y1) return true;
+    }
+    return false;
+  }
+  // caja orientada sobre una fachada: a lo largo (t), alto, saliente (n) — centro en (px,y,pz)
+  function fbox(b, px, y, pz, tx, tz, w, h, d, color) { box(b, null, px, y, pz, w, h, d, color, Math.atan2(-tz, tx)); }
   function buildBlocks(lv) {
     const fb = ctx.b('facade'), sb = ctx.b('shops'), so = ctx.b('solid'), gl = ctx.b('glow'), rnd = ctx.rnd, VT = window.VS_Tex;
     let shopN = 0;
@@ -496,12 +534,35 @@ window.VS_World = (() => {
         const n = Math.max(1, Math.round(L / 6)), dx = (x2 - x1) / n, dz = (z2 - z1) / n;
         for (let i = 0; i < n; i++) {
           const ax = x1 + dx * i, az = z1 + dz * i, bx = ax + dx, bz = az + dz;
+          { const qx = (ax + bx) / 2, qz = (az + bz) / 2; if (((lv.decor || {}).miniStores || []).some(S => Math.abs((qx - S.x) * Math.cos(S.rot || 0) - (qz - S.z) * Math.sin(S.rot || 0)) < (S.w || 8) / 2 && Math.abs((qx - S.x) * Math.sin(S.rot || 0) + (qz - S.z) * Math.cos(S.rot || 0)) < 2)) { shopN++; continue; } }
           let cell = (bi * 7 + i * 3 + shopN) % 8; if (cell === 5 && shopN % 3) cell = 2;   // la tienda EUFORIAX aparece de vez en cuando
           shopN++;
           const uv = VT ? VT.shopUV(cell) : [0, 0, 1, 1];
-          sb.quad(V3(bx + nx * 0.02, 0, bz + nz * 0.02), V3(ax + nx * 0.02, 0, az + nz * 0.02), V3(ax + nx * 0.02, 3.75, az + nz * 0.02), V3(bx + nx * 0.02, 3.75, bz + nz * 0.02), '#ffffff', [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]]);
-          // pilar entre locales
-          box(so, null, ax + nx * 0.12, 1.9, az + nz * 0.12, Math.abs(nz) * 0.0 + 0.32, 3.8, 0.32, '#3b3546');
+          // v3: local hundido R m con vidrio real, zócalo, carpintería, plafón y lámparas colgantes
+          const R = 0.9, tx0 = dx / Math.hypot(dx, dz), tz0 = dz / Math.hypot(dx, dz), sw0 = Math.hypot(dx, dz), mx0 = (ax + bx) / 2, mz0 = (az + bz) / 2;
+          sb.quad(V3(bx - nx * R, 0, bz - nz * R), V3(ax - nx * R, 0, az - nz * R), V3(ax - nx * R, 3.75, az - nz * R), V3(bx - nx * R, 3.75, bz - nz * R), '#ffffff', [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]]);
+          so.hq(V3(ax, 0.012, az), V3(bx, 0.012, bz), V3(bx - nx * R, 0.012, bz - nz * R), V3(ax - nx * R, 0.012, az - nz * R), '#2e2830');
+          so.quad(V3(ax - nx * R, 3.75, az - nz * R), V3(bx - nx * R, 3.75, bz - nz * R), V3(bx, 3.75, bz), V3(ax, 3.75, az), '#16121a');
+          // pilar entre locales (cubre el retiro) — también al final del tramo
+          fbox(so, ax + nx * (0.18 - R / 2), 1.9, az + nz * (0.18 - R / 2), tx0, tz0, 0.4, 3.8, R + 0.36, '#3b3546');
+          if (i === n - 1) fbox(so, bx + nx * (0.18 - R / 2), 1.9, bz + nz * (0.18 - R / 2), tx0, tz0, 0.4, 3.8, R + 0.36, '#3b3546');
+          if (cell !== 0 && cell !== 3) {
+            const gb = ctx.b('shopglass'), me0 = ctx.b('metal');
+            gb.quad(V3(bx + nx * 0.03, 0.42, bz + nz * 0.03), V3(ax + nx * 0.03, 0.42, az + nz * 0.03), V3(ax + nx * 0.03, 2.78, az + nz * 0.03), V3(bx + nx * 0.03, 2.78, bz + nz * 0.03), '#ffffff');
+            fbox(so, mx0 + nx * 0.06, 0.21, mz0 + nz * 0.06, tx0, tz0, sw0 - 0.4, 0.42, 0.14, '#1c1820');
+            fbox(me0, mx0 + nx * 0.05, 2.8, mz0 + nz * 0.05, tx0, tz0, sw0 - 0.4, 0.07, 0.1, '#141016');
+            for (const f of [0.5, 0.12, 0.88]) fbox(me0, ax + dx * f + nx * 0.05, 1.6, az + dz * f + nz * 0.05, tx0, tz0, 0.06, 2.4, 0.1, '#141016');
+            const warm = ['#ffd08a', '#fff1c2', '#ffb35c', '#ffd08a', '#ffd08a', '#ffc8b8', '#99ffff', '#e9fff0'][cell];
+            for (const f of [0.3, 0.7]) {
+              const lx = ax + dx * f - nx * R * 0.45, lz = az + dz * f - nz * R * 0.45;
+              rod(me0, null, [lx, 3.75, lz], [lx, 2.55, lz], 0.01, '#111');
+              ctx.b('glow').addGeo(G.cone, place(null, lx, 2.5, lz, 0.32, 0.18, 0.32), warm);
+              ctx.halo(lx, 2.35, lz, col(warm).clone().multiplyScalar(0.55), 1.1);
+            }
+            // exhibidor bajo con cajas
+            fbox(so, mx0 - nx * R * 0.55, 0.3, mz0 - nz * R * 0.55, tx0, tz0, sw0 * 0.5, 0.6, 0.5, '#2a2430');
+            for (let k = 0; k < 3; k++) { const f = 0.36 + k * 0.14; fbox(so, ax + dx * f - nx * R * 0.55, 0.75, az + dz * f - nz * R * 0.55, tx0, tz0, 0.4, 0.3 + (k % 2) * 0.16, 0.3, ['#e0102a', '#f0e8e0', '#ff8a1e'][(k + cell) % 3]); }
+          }
           // toldo de color sobre el local (v2)
           if (cell !== 0 && cell !== 3) {
             const AC = ['#7a0a14', '#e8dccc', '#141014', '#b0001c', '#2a4a3a', '#d8a040'][(bi + i) % 6], ext = 1.1;
@@ -525,6 +586,7 @@ window.VS_World = (() => {
         for (let a = 1.5; a < L - 1; a += 3) for (let y = 3.75 + 3.2 + 0.45; y < h - 2.5; y += 3.2) {
           if (rnd() > 0.24) continue;
           const px = x1 + tx * a, pz = z1 + tz * a, bw = 2.3, ry = Math.atan2(tx, tz);
+          if (decorHit(lv, px, pz, y - 0.2, y + 1.2, 1.3)) continue;
           box(so, null, px + nx * 0.42, y - 0.08, pz + nz * 0.42, Math.abs(tz) * 0.84 + Math.abs(tx) * bw, 0.16, Math.abs(tx) * 0.84 + Math.abs(tz) * bw, '#4a3e48');
           const c0 = [px - tx * bw / 2 + nx * 0.82, pz - tz * bw / 2 + nz * 0.82], c1 = [px + tx * bw / 2 + nx * 0.82, pz + tz * bw / 2 + nz * 0.82];
           rod(me, null, [c0[0], y + 0.95, c0[1]], [c1[0], y + 0.95, c1[1]], 0.03, '#1a1418');
@@ -533,17 +595,61 @@ window.VS_World = (() => {
           if (rnd() < 0.5) { so.addGeo(G.sphere, place(null, px + nx * 0.6 + tx * 0.7, y + 0.3, pz + nz * 0.6 + tz * 0.7, 0.5, 0.45, 0.5), '#3a6a3a'); ctx.b('glow').addGeo(G.sphere, place(null, px + nx * 0.65 + tx * 0.7, y + 0.52, pz + nz * 0.65 + tz * 0.7, 0.1, 0.1, 0.1), '#ff3a4a'); }
           void ry;
         }
+        // v3: fachada con relieve — marcos, dinteles y alféizares en cada ventana, pilastras cada 12 m,
+        // molduras de piso y cornisa con dentículos (las ventanas de la textura caen cada 3 m, pisos de 3,2 m desde base)
+        const stone = col('#8c8794').clone().multiply(col(tint)), sDark = stone.clone().multiplyScalar(0.62), sLite = stone.clone().multiplyScalar(0.95);
+        const top = h - 0.9;
+        for (let a = 1.5; a < L - 0.9; a += 3) for (let y = base; y + 2.8 <= top; y += 3.2) {
+          const px = x1 + tx * a, pz = z1 + tz * a;
+          if (decorHit(lv, px, pz, y + 0.4, y + 2.8, 1.0)) continue;
+          fbox(so, px + nx * 0.11, y + 0.47, pz + nz * 0.11, tx, tz, 2.05, 0.14, 0.26, sLite);           // alféizar
+          fbox(so, px + nx * 0.08, y + 2.66, pz + nz * 0.08, tx, tz, 2.0, 0.24, 0.17, sLite);            // dintel
+          fbox(so, px + nx * 0.1, y + 2.82, pz + nz * 0.1, tx, tz, 2.2, 0.08, 0.22, sDark);              // cornisita
+          for (const e of [-1, 1]) fbox(so, px + tx * e * 0.9 + nx * 0.06, y + 1.56, pz + tz * e * 0.9 + nz * 0.06, tx, tz, 0.16, 2.1, 0.13, sDark);
+        }
+        for (let a = 0; a <= L + 0.01; a += 12) {
+          const px = x1 + tx * Math.min(a, L), pz = z1 + tz * Math.min(a, L);
+          if (decorHit(lv, px, pz, base, h, 0.4)) continue;
+          fbox(so, px + nx * 0.12, (base + top) / 2, pz + nz * 0.12, tx, tz, 0.72, top - base, 0.24, sDark);
+        }
+        const mid = [(x1 + x2) / 2, (z1 + z2) / 2];
+        for (let y = base + 3.2; y < top - 1; y += 3.2) fbox(so, mid[0] + nx * 0.05, y, mid[1] + nz * 0.05, tx, tz, L, 0.12, 0.1, sDark);
+        fbox(so, mid[0] + nx * 0.14, base + 0.1, mid[1] + nz * 0.14, tx, tz, L, 0.2, 0.28, sDark);
+        fbox(so, mid[0] + nx * 0.3, h - 0.35, mid[1] + nz * 0.3, tx, tz, L + 0.6, 0.5, 0.6, sLite);
+        fbox(so, mid[0] + nx * 0.2, h - 0.72, mid[1] + nz * 0.2, tx, tz, L + 0.4, 0.24, 0.4, sDark);
+        for (let a = 0.3; a < L; a += 0.6) fbox(so, x1 + tx * a + nx * 0.22, h - 0.92, z1 + tz * a + nz * 0.22, tx, tz, 0.2, 0.16, 0.44, sLite);
       }
       // techo, parapeto y cosas de azotea
       so.floor(r.x1, r.z1, r.x2, r.z2, h, '#1c1824');
       const pc = '#2c2636';
       box(so, null, (r.x1 + r.x2) / 2, h + 0.5, r.z1 + 0.2, r.x2 - r.x1, 1, 0.4, pc); box(so, null, (r.x1 + r.x2) / 2, h + 0.5, r.z2 - 0.2, r.x2 - r.x1, 1, 0.4, pc);
       box(so, null, r.x1 + 0.2, h + 0.5, (r.z1 + r.z2) / 2, 0.4, 1, r.z2 - r.z1, pc); box(so, null, r.x2 - 0.2, h + 0.5, (r.z1 + r.z2) / 2, 0.4, 1, r.z2 - r.z1, pc);
-      const nProps = Math.min(6, Math.floor((r.x2 - r.x1) * (r.z2 - r.z1) / 300) + 1);
+      // v3: azotea poblada — tanques de agua en torre, equipos de aire con ventilador, casilla de escalera, antenas y parabólicas
+      const me2 = ctx.b('metal'), nProps = Math.min(9, Math.floor((r.x2 - r.x1) * (r.z2 - r.z1) / 220) + 2);
       for (let k = 0; k < nProps; k++) {
-        const px = lerp(r.x1 + 3, r.x2 - 3, rnd()), pz = lerp(r.z1 + 3, r.z2 - 3, rnd());
-        if (rnd() < 0.5) box(so, null, px, h + 0.7, pz, 2.2, 1.4, 1.6, '#3a3446');
-        else { cyl(so, null, px, h + 2.2, pz, 1.1, 2.0, '#4a4252'); for (const [ox, oz] of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) box(so, null, px + ox, h + 0.6, pz + oz, 0.12, 1.2, 0.12, '#2a2432'); }
+        const px = lerp(r.x1 + 3, r.x2 - 3, rnd()), pz = lerp(r.z1 + 3, r.z2 - 3, rnd()), kind = (k + bi) % 4;
+        if (kind === 0) {             // tanque de agua de madera/chapa sobre torre
+          cyl(so, null, px, h + 3.0, pz, 1.2, 2.4, '#5a4a44'); so.addGeo(G.cone, place(null, px, h + 4.55, pz, 2.6, 0.7, 2.6), '#3a3034');
+          for (const yy of [2.2, 3.0, 3.8]) cyl(me2, null, px, h + yy, pz, 1.23, 0.07, '#1c1a20');
+          for (const [ox, oz] of [[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8]]) rod(me2, null, [px + ox, h, pz + oz], [px + ox * 0.8, h + 1.8, pz + oz * 0.8], 0.06, '#24202a');
+          rod(me2, null, [px + 1.25, h, pz], [px + 1.25, h + 4.2, pz], 0.03, '#2a2630');
+        } else if (kind === 1) {      // equipos de aire acondicionado
+          for (let q = 0; q < 2; q++) {
+            const qx = px + q * 1.5;
+            box(so, null, qx, h + 0.55, pz, 1.3, 1.1, 1.3, '#7c7884'); box(so, null, qx, h + 1.12, pz, 1.34, 0.05, 1.34, '#5a5662');
+            cyl(so, null, qx, h + 1.16, pz, 0.48, 0.04, '#1a181e'); box(me2, null, qx, h + 1.2, pz, 0.9, 0.03, 0.06, '#3a3640');
+          }
+          rod(me2, null, [px, h + 0.3, pz - 0.7], [px + 4, h + 0.3, pz - 0.7], 0.08, '#4a4652');
+        } else if (kind === 2) {      // casilla de escalera con puerta y lámpara
+          box(so, null, px, h + 1.3, pz, 2.6, 2.6, 2.2, '#3a3446'); box(so, null, px, h + 2.66, pz, 2.8, 0.12, 2.4, '#2a2432');
+          box(so, null, px, h + 1.0, pz + 1.11, 0.9, 2.0, 0.04, '#1a1620');
+          ctx.b('glow').addGeo(G.sphere, place(null, px, h + 2.25, pz + 1.2, 0.16, 0.16, 0.16), '#ffd9a0'); ctx.halo(px, h + 2.25, pz + 1.3, '#ffb870', 1.4);
+        } else {                      // antena con travesaños + parabólica
+          rod(me2, null, [px, h, pz], [px, h + 5, pz], 0.05, '#55505e');
+          for (const yy of [3.2, 3.9, 4.5]) rod(me2, null, [px - 0.6, h + yy, pz], [px + 0.6, h + yy, pz], 0.025, '#55505e');
+          me2.addGeo(G.sphere, place(null, px + 1.4, h + 1.0, pz, 0.9, 0.9, 0.3, 0.6, 0, 0), '#b8b4c0');
+          rod(me2, null, [px + 1.4, h, pz], [px + 1.4, h + 0.9, pz], 0.04, '#55505e');
+        }
       }
       // antena con baliza roja
       if (h > 20) { const ax = lerp(r.x1, r.x2, 0.7), az = lerp(r.z1, r.z2, 0.3); box(so, null, ax, h + 3, az, 0.12, 6, 0.12, '#55505e'); gl.phase = 4.3; box(gl, null, ax, h + 6.1, az, 0.25, 0.25, 0.25, '#ff2030'); gl.phase = -1; ctx.halo(ax, h + 6.1, az, '#ff3040', 2.2, 4.3); }
@@ -577,10 +683,32 @@ window.VS_World = (() => {
     box(so, F, 0, dh / 2, fz - 0.15, dw + 0.4, dh + 0.3, 0.4, '#050308');
     gl.phase = -1; box(gl, F, 0, dh / 2, fz - 0.05, dw, dh, 0.05, alt.clone().multiplyScalar(0.55)); gl.phase = i;
     box(gl, F, -dw / 2 - 0.08, dh / 2, tz, 0.1, dh, 0.1, neon); box(gl, F, dw / 2 + 0.08, dh / 2, tz, 0.1, dh, 0.1, neon); box(gl, F, 0, dh + 0.08, tz, dw + 0.26, 0.1, 0.1, neon);
-    // marquesina con línea de luces
-    box(so, F, 0, 3.55, fz + 0.9, 5.4, 0.32, 1.8, '#0c0912');
-    box(gl, F, 0, 3.38, fz + 1.79, 5.4, 0.07, 0.05, neon);
-    for (let k = -4; k <= 4; k++) { const p = local(F, k * 0.6, 3.36, fz + 1.5); ctx.halo(p.x, p.y, p.z, '#ffe6c8', 0.28, i); }
+    // v3: hojas de la puerta negras brillantes (entreabiertas) y pilares de neón a los costados
+    for (const s2 of [-1, 1]) {
+      me.addGeo(G.box, place(F, s2 * (dw / 4 + 0.2), dh / 2, fz + 0.02, dw / 2 - 0.08, dh - 0.06, 0.06, s2 * 0.35), '#050406');
+      box(ctx.b('chrome'), F, s2 * 0.42, 1.2, fz + 0.12, 0.04, 0.9, 0.04, '#ffffff');
+      box(gl, F, s2 * (dw / 2 + 0.42), (dh + 0.7) / 2, fz + 0.14, 0.16, dh + 0.7, 0.16, neon);
+      box(so, F, s2 * (dw / 2 + 0.42), (dh + 0.7) / 2, fz + 0.04, 0.4, dh + 0.9, 0.12, '#0a0608');
+    }
+    // marquesina con marco de lamparitas (borde inferior y superior, costados y plafón)
+    const cw = 7.4, cd = 2.8, cy0 = 3.55, cth = 0.62, czc = fz + cd / 2;
+    box(so, F, 0, cy0 + cth / 2, czc, cw, cth, cd, '#0c0810');
+    box(ctx.b('chrome'), F, 0, cy0 + cth + 0.03, czc, cw + 0.08, 0.06, cd + 0.08, '#ffffff');
+    for (const s2 of [-1, 1]) rod(me, F, [s2 * (cw / 2 - 0.3), cy0 + cth, fz + cd - 0.2], [s2 * (cw / 2 - 0.3), cy0 + 3.2, fz + 0.05], 0.035, '#1a141c');
+    gl.phase = i;
+    const bulbs = (x0, z0, x1, z1, y, n0) => { for (let k = 0; k <= n0; k++) { const t2 = k / n0; gl.addGeo(G.bulb, place(F, lerp(x0, x1, t2), y, lerp(z0, z1, t2), 0.13, 0.13, 0.13), '#ffe2b0'); } };
+    for (const y of [cy0 + 0.1, cy0 + cth - 0.1]) {
+      bulbs(-cw / 2, fz + cd + 0.02, cw / 2, fz + cd + 0.02, y, 24);
+      for (const s2 of [-1, 1]) bulbs(s2 * (cw / 2 + 0.02), fz + 0.2, s2 * (cw / 2 + 0.02), fz + cd, y, 8);
+    }
+    for (let r2 = 0; r2 < 2; r2++) bulbs(-cw / 2 + 0.5, fz + 0.9 + r2 * 1.1, cw / 2 - 0.5, fz + 0.9 + r2 * 1.1, cy0 - 0.02, 10);
+    gl.phase = -1;
+    for (let k = -3; k <= 3; k++) { const p = local(F, k * cw / 7, cy0 + 0.1, fz + cd + 0.25); ctx.halo(p.x, p.y, p.z, '#ffd8a0', 0.9, i); }
+    { const p = local(F, 0, cy0 - 0.3, fz + 1.4); ctx.halo(p.x, p.y, p.z, col('#ffcf90').clone().multiplyScalar(0.5), 4.5, i); }
+    // podio del patovica con lámpara
+    { const px = dw / 2 + 1.25; box(so, F, px, 0.55, fz + 0.9, 0.62, 1.1, 0.46, '#0c080e'); box(ctx.b('chrome'), F, px, 1.12, fz + 0.9, 0.7, 0.04, 0.52, '#ffffff'); box(gl, F, px, 0.55, fz + 1.14, 0.5, 0.04, 0.02, neon); const lp2 = local(F, px, 1.3, fz + 0.9); ctx.halo(lp2.x, lp2.y, lp2.z, '#ffd8a0', 0.7); }
+    // niebla en la puerta
+    { const sp = local(F, 0, 0.3, fz + 1.2); ctx.smoke = ctx.smoke || []; ctx.smoke.push({ x: sp.x, y: sp.y, z: sp.z, nx: Math.sin(c.rot || 0), nz: Math.cos(c.rot || 0), color: neon, i }); }
     // cartel con el nombre
     const sw = Math.min(w * 0.72, 13), sh = sw / 4, sy = 4.15 + sh / 2, n = Math.max(1, (lv.clubs || []).length);
     const uv = [0, 1 - (i + 1) / n, 1, 1 - i / n];
@@ -588,6 +716,9 @@ window.VS_World = (() => {
     sg.quad(local(F, -sw / 2, sy - sh / 2, fz + 0.22), local(F, sw / 2, sy - sh / 2, fz + 0.22), local(F, sw / 2, sy + sh / 2, fz + 0.22), local(F, -sw / 2, sy + sh / 2, fz + 0.22), '#ffffff', [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]]);
     sg.phase = -1;
     box(so, F, 0, sy, fz + 0.1, sw + 0.4, sh + 0.3, 0.14, '#08060c');
+    gl.phase = i;
+    for (const e of [-1, 1]) { rod(gl, F, [-sw / 2 - 0.3, sy + e * (sh / 2 + 0.25), fz + 0.25], [sw / 2 + 0.3, sy + e * (sh / 2 + 0.25), fz + 0.25], 0.045, neon); rod(gl, F, [e * (sw / 2 + 0.3), sy - sh / 2 - 0.25, fz + 0.25], [e * (sw / 2 + 0.3), sy + sh / 2 + 0.25, fz + 0.25], 0.045, neon); }
+    gl.phase = -1;
     for (let k = -2; k <= 2; k++) { const p = local(F, k * sw / 5, sy, fz + 0.9); ctx.halo(p.x, p.y, p.z, neon.clone().multiplyScalar(0.45), sh * 1.1, i); }
     // detalles por boliche
     if (c.id === 'pride-room') {
@@ -619,11 +750,11 @@ window.VS_World = (() => {
     // halo grande de la puerta y luz real (late)
     const hp = local(F, 0, 2.2, fz + 0.6); ctx.halo(hp.x, hp.y, hp.z, alt.clone().multiplyScalar(0.6), 3.2, i);
     // antorchas (fueguitos) a los lados de la puerta (v2)
-    for (const s of [-1, 1]) torch(F, s * (dw / 2 + 0.75), 2.7, fz + 0.05);
+    for (const s of [-1, 1]) torch(F, s * (cw / 2 + 0.7), 2.9, fz + 0.05);
     const L = new T.PointLight(neon.getHex(), 1, 26, 2); const lp = local(F, 0, 3.0, fz + 2.6); L.position.copy(lp); ctx.add(L);
     ctx.lights.push({ light: L, i, base: 160 });
     // reflectores en la azotea (haces que barren el cielo con la niebla)
-    if (c.id === 'club-efx' || c.id === 'latex-bar') for (const s of [-1, 1]) { const p = local(F, s * w * 0.3, h + 0.8, 0); ctx.beams.push({ x: p.x, y: p.y, z: p.z, color: s > 0 ? neon : alt, ph: i * 1.7 + (s > 0 ? 0 : 2.4), i }); box(me, null, p.x, p.y - 0.3, p.z, 0.9, 0.6, 0.9, '#222028'); }
+    for (const s of [-1, 1]) { const p = local(F, s * w * 0.3, h + 0.8, 0); ctx.beams.push({ x: p.x, y: p.y, z: p.z, color: s > 0 ? neon : alt, ph: i * 1.7 + (s > 0 ? 0 : 2.4), i }); box(me, null, p.x, p.y - 0.3, p.z, 0.9, 0.6, 0.9, '#222028'); }
     // cola de gente: valla de cromo + cordón
     buildQueueRope(lv, c, i);
   }
@@ -755,21 +886,153 @@ window.VS_World = (() => {
     }
     b.phase = -1;
   }
+  // ================================================================ vehículos (v2): carrocería extruida con biseles, habitáculo con
+  // vidrios oscuros que se angostan hacia el techo, ruedas en pasaruedas, cromados, ópticas encendidas y patente.
+  // Variantes: hatch (urbano), sedan, taxi porteño (negro y amarillo con cartel) y van con ploteo EuforiaX.
+  const CAR_SPECS = {
+    hatch: { L: 3.85, W: 1.74, wb: 2.45, wr: 0.31, belt: 0.92, roof: 1.46, hood: 0.86, nose: 0.62, tail: 0.86, fb: 0.95, rb: 0.42, rtF: 1.75, rtR: 0.5, tailTop: 0.95 },
+    sedan: { L: 4.45, W: 1.8, wb: 2.68, wr: 0.32, belt: 0.95, roof: 1.43, hood: 0.86, nose: 0.62, tail: 0.88, fb: 1.25, rb: 1.05, rtF: 2.0, rtR: 1.5, tailTop: 0.98 },
+    van: { L: 5.0, W: 1.98, wb: 3.1, wr: 0.36, roof: 2.22, van: true },
+  };
+  const carGeoCache = {};
+  function extrudeSide(pts, width, bevel, segs = 3) {
+    const sh = new T.Shape(); pts.forEach((p, i) => i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1])); sh.closePath();
+    const g = new T.ExtrudeGeometry(sh, { depth: Math.max(0.01, width - bevel * 2), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelOffset: -bevel * 0.8, bevelSegments: segs, curveSegments: 6 });
+    g.translate(0, 0, -(width - bevel * 2) / 2); g.rotateY(-Math.PI / 2);   // (u=z del auto, v=y) extruido a lo ancho (x)
+    return g;
+  }
+  function smooth(pts, n) {
+    const c = new T.SplineCurve(pts.map(p => new T.Vector2(p[0], p[1]))); return c.getPoints(n).map(v => [v.x, v.y]);
+  }
+  function taper(g, y0, y1, k) {   // tumblehome: lo que está arriba de y0 se angosta hasta k en y1
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = clamp((y - y0) / (y1 - y0), 0, 1); p.setX(i, p.getX(i) * (1 - (1 - k) * t)); }
+    p.needsUpdate = true; g.computeVertexNormals(); return g;
+  }
+  function carGeos(kind) {
+    if (carGeoCache[kind]) return carGeoCache[kind];
+    const S = CAR_SPECS[kind === 'taxi' ? 'sedan' : kind], L = S.L, h = L / 2, zf = S.wb / 2, zr = -S.wb / 2, ar = S.wr + 0.08, cy = S.wr;
+    // borde inferior con pasaruedas (de adelante hacia atrás)
+    const bottom = [], low = 0.3;
+    bottom.push([h - 0.08, low]);
+    for (const zc of [zf, zr]) { bottom.push([zc + ar, low]); for (let a = 0; a <= 10; a++) { const t = a / 10 * Math.PI; bottom.push([zc + Math.cos(t) * ar, cy + Math.sin(t) * ar]); } bottom.push([zc - ar, low]); }
+    bottom.push([-h + 0.08, low]);
+    let body, glass, roof;
+    if (S.van) {
+      body = extrudeSide(bottom.concat([[-h, 0.42], [-h, 2.1], [-h + 0.12, S.roof], [h - 1.25, S.roof], [h - 1.0, S.roof - 0.08], [h - 0.5, 1.28], [h - 0.12, 1.08], [h, 0.88], [h, 0.42]]), S.W, 0.09);
+      // cabina: vidrio lateral + parabrisas (volumen apenas más angosto que la carrocería, sobresale en el frente)
+      glass = extrudeSide([[h - 1.55, 1.22], [h - 0.6, 1.24], [h - 1.08, S.roof - 0.12], [h - 1.55, S.roof - 0.12]], S.W + 0.02, 0.02, 1);
+      roof = null;
+    } else {
+      // silueta suave: spline por los puntos clave (cola, baúl, cintura, capot, trompa)
+      const key = [[-h + 0.01, S.tail - 0.1], [-h + 0.06, S.tail + 0.02], [-h + 0.25, S.tailTop], [-h + S.rb, S.belt + 0.02], [0, S.belt + 0.01], [h - S.fb, S.belt], [h - S.fb * 0.5, S.hood + 0.04], [h - 0.25, S.hood - 0.01], [h - 0.04, S.nose + 0.06]];
+      const top = [[-h, 0.42]].concat(smooth(key, 36)).concat([[h, S.nose - 0.06], [h, 0.42]]);
+      body = extrudeSide(bottom.concat(top), S.W, 0.14, 4);
+      // habitáculo: luneta, techo curvo y parabrisas en una sola curva; el techo es una cáscara pintada que la sigue
+      const gk = [[-h + S.rb, S.belt - 0.02], [-h + S.rtR - 0.08, S.roof - 0.07], [-h + S.rtR + 0.15, S.roof - 0.01], [0.5 * ((-h + S.rtR) + (h - S.rtF)), S.roof + 0.01], [h - S.rtF - 0.15, S.roof - 0.01], [h - S.rtF + 0.1, S.roof - 0.08], [h - S.fb, S.belt - 0.02]];
+      const arc = smooth(gk, 30);
+      glass = taper(extrudeSide(arc, S.W * 0.94, 0.05, 2), S.belt, S.roof, 0.8);
+      const shell = arc.filter(p => p[0] > -h + S.rtR - 0.05 && p[0] < h - S.rtF + 0.05);
+      roof = taper(extrudeSide(shell.map(p => [p[0], p[1] + 0.035]).concat(shell.slice().reverse().map(p => [p[0], p[1] - 0.03])), S.W * 0.94 * 0.8 + 0.06, 0.03, 2), S.roof - 0.2, S.roof, 0.97);
+    }
+    // cubierta: perfil de lathe redondeado (eje x luego de rotar)
+    const tp = [[0.62, -0.115], [0.86, -0.12], [0.97, -0.085], [1.0, 0], [0.97, 0.085], [0.86, 0.12], [0.62, 0.115]].map(p => new T.Vector2(p[0] * S.wr, p[1] * (S.van ? 1.15 : 1)));
+    const tyre = new T.LatheGeometry(tp, 18); tyre.rotateZ(Math.PI / 2);
+    const rim = new T.CylinderGeometry(S.wr * 0.66, S.wr * 0.66, 0.2, 16, 1); rim.rotateZ(Math.PI / 2);
+    return (carGeoCache[kind] = { S, body, glass, roof, tyre, rim, zf, zr });
+  }
+  const PAINTS = { hatch: ['#b0001c', '#eeeef0', '#2a2a32', '#e0102a', '#c8c8cc'], sedan: ['#0c0b0e', '#5a0010', '#c8c8cc', '#3a3a42', '#d2551c'] };
+  function buildCar(F, kind, rnd) {
+    const G0 = carGeos(kind), S = G0.S, L = S.L, h = L / 2, W = S.W;
+    const pb = ctx.b('carpaint'), gb = ctx.b('carglass'), ch = ctx.b('chrome'), so = ctx.b('solid'), gl = ctx.b('glow'), dc = ctx.b('cardecal');
+    const taxi = kind === 'taxi', van = kind === 'van';
+    const paint = taxi ? '#050506' : van ? '#0c0a0c' : PAINTS[kind][Math.floor(rnd() * PAINTS[kind].length)];
+    pb.addGeo(G0.body, F, paint);
+    gb.addGeo(G0.glass, F, '#ffffff');
+    if (G0.roof) pb.addGeo(G0.roof, F, taxi ? '#f2c21a' : paint);
+    const UV = (window.VS_Tex && VS_Tex.CAR_UV) || null;
+    const uvq = (u) => [[u[0], u[1]], [u[2], u[1]], [u[2], u[3]], [u[0], u[3]]];
+    // ruedas: cubierta, llanta cromada, rayos oscuros y maza
+    for (const zc of [G0.zf, G0.zr]) for (const sx of [-1, 1]) {
+      const x = sx * (W / 2 - 0.16), y = S.wr;
+      so.addGeo(G0.tyre, new T.Matrix4().multiplyMatrices(F, new T.Matrix4().makeTranslation(x, y, zc)), '#141214');
+      so.addGeo(G.cyl, place(F, x, y, zc, 0.17, S.wr * 1.25, S.wr * 1.25, 0, 0, Math.PI / 2), '#0e0c0e');
+      ch.addGeo(G0.rim, new T.Matrix4().multiplyMatrices(F, new T.Matrix4().makeTranslation(x + sx * 0.01, y, zc)), '#ffffff');
+      for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; box(so, F, x + sx * 0.105, y + Math.sin(a) * S.wr * 0.33, zc + Math.cos(a) * S.wr * 0.33, 0.02, 0.07, S.wr * 0.5, '#2a2a30', 0, a); }
+      ch.addGeo(G.sphere, place(F, x + sx * 0.11, y, zc, 0.06, 0.1, 0.1), '#ffffff');
+    }
+    if (van) {
+      // carrozado: paneles laterales con el ploteo, puertas traseras, faros, parrilla
+      if (UV) {
+        const u = UV.wrap, z0 = -h + 0.3, z1 = h - 1.62, y0 = 0.5, y1 = S.roof - 0.16;
+        for (const sx of [-1, 1]) {
+          const x = sx * (W / 2 + 0.012), A = sx > 0 ? z1 : z0, B = sx > 0 ? z0 : z1;
+          dc.quad(local(F, x, y0, A), local(F, x, y0, B), local(F, x, y1, B), local(F, x, y1, A), '#ffffff', uvq(u));
+        }
+        const r = UV.rear, zb = -h - 0.012;
+        dc.quad(local(F, W / 2 - 0.12, 0.55, zb), local(F, -W / 2 + 0.12, 0.55, zb), local(F, -W / 2 + 0.12, S.roof - 0.15, zb), local(F, W / 2 - 0.12, S.roof - 0.15, zb), '#ffffff', uvq(r));
+      }
+      box(so, F, 0, 0.62, h - 0.02, W * 0.7, 0.3, 0.06, '#101012'); box(ch, F, 0, 0.8, h - 0.02, W * 0.72, 0.05, 0.07, '#ffffff');
+      for (const sx of [-1, 1]) {
+        box(gl, F, sx * (W / 2 - 0.25), 0.88, h - 0.05, 0.38, 0.16, 0.06, '#fff4e0'); box(gl, F, sx * (W / 2 - 0.08), 1.4, -h - 0.02, 0.12, 0.6, 0.04, '#ff1a24');
+        box(pb, F, sx * (W / 2 + 0.1), 1.55, h - 0.95, 0.12, 0.26, 0.18, paint); box(gb, F, sx * (W / 2 + 0.16), 1.55, h - 0.95, 0.01, 0.2, 0.14, '#ffffff');
+      }
+      box(ch, F, 0, 0.45, h + 0.02, W - 0.1, 0.16, 0.1, '#ffffff'); box(so, F, 0, 0.45, -h - 0.04, W - 0.1, 0.16, 0.12, '#121214');
+    } else {
+      // óptica delantera, trasera, parrilla, paragolpes, cromados, espejos, manijas
+      const fz = h - 0.04;
+      for (const sx of [-1, 1]) {
+        gl.addGeo(G.sphere, place(F, sx * (W / 2 - 0.3), S.nose + 0.04, fz - 0.02, 0.36, 0.13, 0.1), '#fff4e0');
+        box(gl, F, sx * (W / 2 - 0.22), S.tail - 0.04, -h + 0.03, 0.42, 0.12, 0.06, '#ff1a24');
+        box(gl, F, sx * (W / 2 - 0.5), S.tail - 0.04, -h + 0.03, 0.1, 0.1, 0.06, '#ffe8d0');
+        // espejo
+        const mz = h - S.fb - 0.08; box(pb, F, sx * (W / 2 + 0.06), S.belt + 0.1, mz, 0.16, 0.11, 0.08, taxi ? '#0c0b0e' : paint); box(ch, F, sx * (W / 2 + 0.1), S.belt + 0.1, mz - 0.045, 0.14, 0.09, 0.01, '#ffffff');
+        // manijas y moldura cromada a la altura de la cintura
+        for (const z of [0.25, -0.65]) box(ch, F, sx * (W / 2 + 0.005), S.belt - 0.14, z, 0.02, 0.03, 0.16, '#ffffff');
+        rod(ch, F, [sx * (W / 2 - 0.02), S.belt - 0.01, -h + S.rb], [sx * (W / 2 - 0.02), S.belt - 0.01, h - S.fb], 0.012, '#ffffff');
+        rod(ch, F, [sx * (W / 2 - 0.01), 0.36, -h + 0.5], [sx * (W / 2 - 0.01), 0.36, h - 0.5], 0.012, '#ffffff');
+      }
+      box(so, F, 0, S.nose - 0.06, fz + 0.01, W * 0.42, 0.16, 0.04, '#0e0d10'); box(ch, F, 0, S.nose + 0.03, fz + 0.02, W * 0.44, 0.025, 0.03, '#ffffff');
+      box(so, F, 0, 0.42, h - 0.01, W - 0.12, 0.14, 0.08, '#141216'); box(so, F, 0, 0.44, -h + 0.01, W - 0.12, 0.14, 0.08, '#141216');
+      if (taxi) {
+        // taxi porteño: cartel de techo y franja amarilla en las puertas
+        const ty = S.roof + 0.04;
+        box(so, F, 0, ty + 0.11, -0.05, 0.55, 0.2, 0.22, '#111');
+        if (UV) {
+          for (const e of [-1, 1]) { const z = -0.05 + e * 0.115, u = e > 0 ? UV.taxi : UV.taxi, A = e > 0 ? -0.26 : 0.26; dc.quad(local(F, A, ty + 0.03, z), local(F, -A, ty + 0.03, z), local(F, -A, ty + 0.19, z), local(F, A, ty + 0.19, z), '#ffffff', uvq(u)); }
+          const ul = UV.libre, z = h - S.fb + 0.02; void z;
+          dc.quad(local(F, W * 0.2 + 0.2, S.belt + 0.05, h - S.fb - 0.02), local(F, W * 0.2 - 0.12, S.belt + 0.05, h - S.fb - 0.02), local(F, W * 0.2 - 0.12, S.belt + 0.17, h - S.fb - 0.07), local(F, W * 0.2 + 0.2, S.belt + 0.17, h - S.fb - 0.07), '#ffffff', uvq(ul));
+        }
+        const sp = local(F, 0, ty + 0.12, -0.05); ctx.halo(sp.x, sp.y, sp.z, '#ffd84a', 0.9);
+        for (const sx of [-1, 1]) box(pb, F, sx * (W / 2 + 0.006), S.belt - 0.28, -0.2, 0.01, 0.06, 2.3, '#f2c21a');
+      }
+    }
+    // patentes delantera y trasera
+    if (UV) {
+      const pw = 0.52, ph = pw / 4, u = UV.plate(van ? 0 : Math.floor(rnd() * 2));
+      const fy = van ? 0.62 : 0.5, zf2 = h + 0.035, zb = -h - 0.035;
+      dc.quad(local(F, -pw / 2, fy - ph / 2, zf2 + 0.03), local(F, pw / 2, fy - ph / 2, zf2 + 0.03), local(F, pw / 2, fy + ph / 2, zf2 + 0.03), local(F, -pw / 2, fy + ph / 2, zf2 + 0.03), '#ffffff', uvq(u));
+      const ry = van ? 0.68 : S.tail - 0.22;
+      dc.quad(local(F, pw / 2, ry - ph / 2, zb - 0.01), local(F, -pw / 2, ry - ph / 2, zb - 0.01), local(F, -pw / 2, ry + ph / 2, zb - 0.01), local(F, pw / 2, ry + ph / 2, zb - 0.01), '#ffffff', uvq(u));
+    }
+    // brillos: faros, calcos de luz en el piso y sombra de contacto
+    for (const sx of [-1, 1]) {
+      const hp = local(F, sx * (W / 2 - 0.3), van ? 0.88 : S.nose + 0.04, h + 0.15); ctx.halo(hp.x, hp.y, hp.z, '#fff0d8', 0.7);
+      const tp = local(F, sx * (W / 2 - 0.22), van ? 1.4 : S.tail - 0.04, -h - 0.15); ctx.halo(tp.x, tp.y, tp.z, '#ff2030', 0.8);
+    }
+    const fp = local(F, 0, 0, h + 1.6), rot = Math.atan2(F.elements[8], F.elements[10]);
+    addDecal(fp.x, fp.z, 2.2, 2.6, rot, '#ffe8c8', 0.16, 'pool', -1, 2);
+    const rp = local(F, 0, 0, -h - 0.8); addDecal(rp.x, rp.z, 2.0, 1.6, rot, '#ff2030', 0.16, 'pool', -1, 2);
+  }
+
   function buildProps(lv) {
     const me = ctx.b('metal'), gl = ctx.b('glow'), ch = ctx.b('chrome'), so = ctx.b('solid');
     for (const o of lv.colliders || []) {
       const y0 = gh(lv, o.x, o.z);
-      if (o.model === 'car' || o.model === 'taxi') {
-        const F = frameAt(o.x, o.z, o.rot || 0, y0), taxi = o.model === 'taxi', rnd = rng(hash(o.x + '/' + o.z));
-        const bodyC = taxi ? '#111114' : ['#6a1a3a', '#1e2a4a', '#2a2a30', '#d8d4dc'][Math.floor(rnd() * 4)], L = Math.max(o.w, o.d), Wd = Math.min(o.w, o.d);
-        box(me, F, 0, 0.62, 0, Wd, 0.62, L, bodyC);
-        box(me, F, 0, 1.15, -0.25, Wd * 0.86, 0.5, L * 0.5, taxi ? '#e8c21a' : bodyC);
-        box(me, F, 0, 1.15, -0.25, Wd * 0.88, 0.36, L * 0.46, '#0c0e18');
-        for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) so.addGeo(G.cyl, new T.Matrix4().multiplyMatrices(F, place(null, sx * (Wd / 2 - 0.05), 0.33, sz * (L / 2 - 0.75), 0.66, 0.24, 0.66, 0, 0, Math.PI / 2)), '#111');
-        gl.phase = -1;
-        for (const s of [-1, 1]) { box(gl, F, s * (Wd / 2 - 0.25), 0.7, L / 2 + 0.01, 0.35, 0.12, 0.04, '#fff4e0'); box(gl, F, s * (Wd / 2 - 0.22), 0.75, -L / 2 - 0.01, 0.3, 0.1, 0.04, '#ff2030'); }
-        const tl = local(F, 0, 0.75, -L / 2 - 0.2); ctx.halo(tl.x, tl.y, tl.z, '#ff2030', 1.2);
-        if (taxi) { box(gl, F, 0, 1.47, -0.25, 0.5, 0.14, 0.22, '#ffe14d'); }
+      if (o.model === 'car' || o.model === 'taxi' || o.model === 'van') {
+        const F = frameAt(o.x, o.z, o.rot || 0, y0), rnd = rng(hash(o.x + '/' + o.z));
+        const kind = o.model === 'taxi' ? 'taxi' : o.model === 'van' ? 'van' : (o.variant || (rnd() < 0.5 ? 'hatch' : 'sedan'));
+        try { buildCar(F, kind, rnd); } catch (e) { console.warn('[VS_World] auto', e); }
       } else if (o.model === 'truck') {
         const F = frameAt(o.x, o.z, o.rot || 0, y0);
         box(me, F, 0, 1.55, 0, o.w, 2.5, o.d, '#f2e8f0'); box(me, F, 0, 0.35, 0, o.w * 0.9, 0.3, o.d * 0.9, '#222');
@@ -898,7 +1161,10 @@ window.VS_World = (() => {
     so.quad(local(F, dx - aw / 2, 3.35, fz + 0.05), local(F, dx + aw / 2, 3.35, fz + 0.05), local(F, dx + aw / 2, 3.0, fz + 1.4), local(F, dx - aw / 2, 3.0, fz + 1.4), BLACK);
     box(gl, F, dx, 2.92, fz + 1.4, aw, 0.16, 0.04, RED);
     // marquesina: panel negro + wordmark de neón (atlas del cartel de techo) + fueguitos de verdad
-    const mw = Math.min(wx1 - wx0 + 1.5, 13), mh = mw / 4, my = y1 + 0.55 + mh / 2, mx = (wx0 + wx1) / 2;
+    const mw = Math.min(wx1 - wx0 + 1.5, 12), mh = mw / 4, my = y1 + 1.05 + mh / 2, mx = (wx0 + wx1) / 2;
+    urlQ(F, mx, y1 + 0.55, fz + 0.2, 5.6, 0.7, 'neon', col('#ffffff').clone().multiplyScalar(1.4));
+    { const vw = Math.min(wx1 - wx0 - 0.4, 5.2); urlQ(F, (wx0 + wx1) / 2, y0 + 0.38, fz + 0.035, vw, vw / 8, 'vinyl'); }
+    { const p0 = local(F, (wx0 + wx1) / 2, y1 + 0.55, fz + 0.8); ctx.halo(p0.x, p0.y, p0.z, col('#ff2a1e').clone().multiplyScalar(0.3), 3); }
     box(so, F, mx, my, fz + 0.1, mw + 0.6, mh + 0.3, 0.16, '#050305');
     rf.phase = -1;
     rf.quad(local(F, mx - mw / 2, my - mh / 2, fz + 0.22), local(F, mx + mw / 2, my - mh / 2, fz + 0.22), local(F, mx + mw / 2, my + mh / 2, fz + 0.22), local(F, mx - mw / 2, my + mh / 2, fz + 0.22), '#ffffff');
@@ -916,10 +1182,10 @@ window.VS_World = (() => {
     const iw = wx1 - wx0, cx = (wx0 + wx1) / 2;
     // piso, techo y paredes claras (rosado cálido)
     const e = 0.02, Y0 = y0 + e, Y1 = y1 - e, X0 = wx0 + e, X1 = wx1 - e, IZ = iz + e;
-    gl.hq(local(F, X0, Y0, fz - 0.05), local(F, X1, Y0, fz - 0.05), local(F, X1, Y0, IZ), local(F, X0, Y0, IZ), '#a8868c');
-    gl.quad(local(F, X0, Y1, IZ), local(F, X1, Y1, IZ), local(F, X1, Y1, fz - 0.05), local(F, X0, Y1, fz - 0.05), '#c8aaa8');
-    gl.quad(local(F, X0, Y0, fz), local(F, X0, Y0, IZ), local(F, X0, Y1, IZ), local(F, X0, Y1, fz), '#b08a90');
-    gl.quad(local(F, X1, Y0, IZ), local(F, X1, Y0, fz), local(F, X1, Y1, fz), local(F, X1, Y1, IZ), '#b08a90');
+    gl.hq(local(F, X0, Y0, fz - 0.05), local(F, X1, Y0, fz - 0.05), local(F, X1, Y0, IZ), local(F, X0, Y0, IZ), '#6a5848');
+    gl.quad(local(F, X0, Y1, IZ), local(F, X1, Y1, IZ), local(F, X1, Y1, fz - 0.05), local(F, X0, Y1, fz - 0.05), '#c8bca8');
+    gl.quad(local(F, X0, Y0, fz), local(F, X0, Y0, IZ), local(F, X0, Y1, IZ), local(F, X0, Y1, fz), '#b0a090');
+    gl.quad(local(F, X1, Y0, IZ), local(F, X1, Y0, fz), local(F, X1, Y1, fz), local(F, X1, Y1, IZ), '#b0a090');
     // pared del fondo con el arte de la tienda (atlas) y banda
     if (UV) {
       const u = UV.wall, b = UV.band;
@@ -940,8 +1206,8 @@ window.VS_World = (() => {
     if (shX1 - shX0 > 1.2) {
       const sw2 = shX1 - shX0, scx = (shX0 + shX1) / 2;
       [1.35, 2.25, 3.15].forEach((sy, row) => {
-        box(gl, F, scx, y0 + sy - 0.03, iz + 0.45, sw2, 0.05, 0.8, '#d8d0d4');
-        box(gl, F, scx, y0 + sy - 0.07, iz + 0.84, sw2, 0.03, 0.02, '#ff3a3a');
+        box(so, F, scx, y0 + sy - 0.03, iz + 0.45, sw2, 0.07, 0.8, '#0a0809');
+        box(gl, F, scx, y0 + sy - 0.075, iz + 0.84, sw2, 0.02, 0.02, '#fff0d8');
         const n = 3;
         for (let k = 0; k < n; k++) {
           const i = (row * 3 + k) % 8, x = shX0 + sw2 * (k + 0.5) / n;
@@ -1082,6 +1348,149 @@ window.VS_World = (() => {
   }
 
   // ================================================================ v2: carteles EuforiaX, pantallas, banners, guirnaldas, charcos, logos
+  // ---------------------------------------------------------------- v3: dirección web, cinta LED, tiendas EuforiaX extra y kiosco
+  function urlQ(F, cx, cy, z, w, h, key, color) {
+    const U = window.VS_Tex && VS_Tex.URL_UV; if (!U) return; const u = U[key];
+    ctx.b('url').quad(local(F, cx - w / 2, cy - h / 2, z), local(F, cx + w / 2, cy - h / 2, z), local(F, cx + w / 2, cy + h / 2, z), local(F, cx - w / 2, cy + h / 2, z), color || '#ffffff', [[u[0], u[1]], [u[2], u[1]], [u[2], u[3]], [u[0], u[3]]]);
+  }
+  function buildUrls(lv) {
+    const D = lv.decor || {}, me = ctx.b('metal'), gl = ctx.b('glow'), so = ctx.b('solid');
+    // mural pintado con la dirección (pared lateral grande)
+    for (const m of D.murals || []) {
+      const F = frameAt(m.x, m.z, m.rot || 0, m.y);
+      urlQ(F, 0, 0, 0.05, m.w, m.h, 'mural', col('#d8ccc4'));
+      for (let k = -2; k <= 2; k++) {          // reflectores que lo iluminan desde abajo
+        const x = k * m.w / 5; rod(me, F, [x, -m.h / 2 - 0.1, 0.05], [x, -m.h / 2 - 0.5, 0.9], 0.03, '#1a1418');
+        box(me, F, x, -m.h / 2 - 0.5, 0.95, 0.3, 0.2, 0.3, '#1a1418'); const p = local(F, x, -m.h / 2 - 0.35, 1.0); ctx.halo(p.x, p.y, p.z, '#ffd8b0', 0.9);
+      }
+      const c = local(F, 0, -m.h * 0.2, 1.2); ctx.halo(c.x, c.y, c.z, col('#ff6a3a').clone().multiplyScalar(0.18), m.w * 0.6);
+    }
+    // cinta LED corrida (dobla esquinas: cada tramo es un recorrido de pared)
+    for (const t of D.tickers || []) {
+      const F = frameAt(t.x, t.z, t.rot || 0, t.y), w = t.w, h = t.h, rep2 = w / (h * 16);
+      const u0 = t.u0 || 0;
+      ctx.b('ticker').quad(local(F, -w / 2, -h / 2, 0.22), local(F, w / 2, -h / 2, 0.22), local(F, w / 2, h / 2, 0.22), local(F, -w / 2, h / 2, 0.22), '#ffffff', [[u0, 0], [u0 + rep2, 0], [u0 + rep2, 1], [u0, 1]]);
+      box(so, F, 0, 0, 0.1, w + 0.3, h + 0.4, 0.2, '#070506');
+      gl.phase = -1; for (const e of [-1, 1]) box(gl, F, 0, e * (h / 2 + 0.17), 0.24, w + 0.3, 0.05, 0.04, '#e0102a');
+      const c = local(F, 0, 0, 2); ctx.halo(c.x, c.y, c.z, col('#ff3a2a').clone().multiplyScalar(0.22), Math.min(w, 14));
+    }
+    // carteles de techo con la dirección en neón
+    for (const R of D.urlSigns || []) {
+      const F = frameAt(R.x, R.z, R.rot || 0, R.y), w = R.w, h = w / 8;
+      urlQ(F, 0, 1.0 + h / 2, 0, w, h, 'neon', col('#ffffff').clone().multiplyScalar(1.5));
+      urlQ(F, 0, 1.0 + h / 2, -0.4, -w, h, 'neon', col('#ffffff').clone().multiplyScalar(1.5));
+      const n = 5; for (let k = 0; k <= n; k++) { const x = -w / 2 + w * k / n; rod(me, F, [x, 0, -0.2], [x, 1.0 + h * 0.8, -0.2], 0.06, '#2a2026'); rod(me, F, [x, 0, -1.4], [x, 1.0 + h * 0.5, -0.25], 0.04, '#2a2026'); }
+      box(me, F, 0, 0.95, -0.2, w, 0.14, 0.14, '#2a2026');
+      const c = local(F, 0, 1.0 + h / 2, 1.5); ctx.halo(c.x, c.y, c.z, col('#ff2a1e').clone().multiplyScalar(0.3), w * 0.6);
+    }
+    for (const S of D.miniStores || []) buildMiniStore(lv, S);
+  }
+  // tienda EuforiaX chica en planta baja de un edificio: fachada negra y cromo, caja de luz con el logo,
+  // vidriera cálida con estantes flotantes y productos (atlas de la tienda), vinilo con la dirección
+  function buildMiniStore(lv, S) {
+    const F = frameAt(S.x, S.z, S.rot || 0), w = S.w || 8, DEP = 2.6, y0 = 0.4, y1 = 3.1;
+    const so = ctx.b('solid'), me = ctx.b('metal'), gl = ctx.b('glow'), ch = ctx.b('chrome'), st = ctx.b('store'), UV = (window.VS_Tex && VS_Tex.STORE_UV) || null;
+    const BLACK = '#0b0709', wx0 = -w / 2 + 0.5, wx1 = w / 2 - 2.0, dx = w / 2 - 1.1;
+    // marco negro de la fachada (tapa los locales de textura que quedan detrás)
+    box(so, F, (-w / 2 + wx0) / 2, 1.9, 0.08, wx0 + w / 2, 3.8, 0.2, BLACK);
+    box(so, F, (wx1 + w / 2) / 2, 1.9, 0.08, w / 2 - wx1, 3.8, 0.2, BLACK);
+    box(so, F, 0, (y1 + 3.8) / 2, 0.08, w, 3.8 - y1, 0.2, BLACK);
+    box(so, F, (wx0 + wx1) / 2, y0 / 2, 0.08, wx1 - wx0, y0, 0.2, '#140c10');
+    for (const x of [-w / 2 + 0.1, wx0 - 0.06, wx1 + 0.06, w / 2 - 0.1]) box(ch, F, x, 1.9, 0.2, 0.12, 3.8, 0.08, '#ffffff');
+    box(ch, F, 0, 3.84, 0.2, w + 0.1, 0.1, 0.1, '#ffffff');
+    // caja de luz con el logo (sobresale) + cenefa roja
+    box(so, F, 0, 4.45, 0.32, w - 0.4, 0.9, 0.36, '#060405'); urlQ(F, 0, 4.45, 0.51, (w - 0.6), (w - 0.6) / 8, 'lightbox', col('#ffffff').clone().multiplyScalar(1.25));
+    gl.phase = -1; box(gl, F, 0, 3.86, 0.3, w - 0.4, 0.05, 0.05, '#e0102a');
+    // interior cálido
+    const e = 0.02, iz = -DEP;
+    gl.hq(local(F, wx0, y0 + e, 0), local(F, wx1, y0 + e, 0), local(F, wx1, y0 + e, iz), local(F, wx0, y0 + e, iz), '#6a5848');
+    gl.quad(local(F, wx0, y1 - e, iz), local(F, wx1, y1 - e, iz), local(F, wx1, y1 - e, 0), local(F, wx0, y1 - e, 0), '#c8bca8');
+    gl.quad(local(F, wx0 + e, y0, 0), local(F, wx0 + e, y0, iz), local(F, wx0 + e, y1, iz), local(F, wx0 + e, y1, 0), '#b0a090');
+    gl.quad(local(F, wx1 - e, y0, iz), local(F, wx1 - e, y0, 0), local(F, wx1 - e, y1, 0), local(F, wx1 - e, y1, iz), '#b0a090');
+    gl.quad(local(F, wx0, y0, iz + e), local(F, wx1, y0, iz + e), local(F, wx1, y1, iz + e), local(F, wx0, y1, iz + e), '#c8bcac');
+    // estantes negros flotantes con tira de luz y productos
+    const prod = (x, y, z, bw, bh, i) => {
+      box(so, F, x, y + bh / 2, z, bw, bh, 0.16, '#ffffff'); if (!UV) return; const u = UV.prod(i);
+      st.quad(local(F, x - bw / 2, y, z + 0.085), local(F, x + bw / 2, y, z + 0.085), local(F, x + bw / 2, y + bh, z + 0.085), local(F, x - bw / 2, y + bh, z + 0.085), '#ffffff', [[u[0], u[1]], [u[2], u[1]], [u[2], u[3]], [u[0], u[3]]]);
+    };
+    const sw = wx1 - wx0 - 0.6, scx = (wx0 + wx1) / 2, base = S.seed || 0;
+    [1.05, 1.85, 2.6].forEach((sy, row) => {
+      box(so, F, scx, y0 + sy, iz + 0.3, sw, 0.06, 0.5, '#0a0809');
+      box(gl, F, scx, y0 + sy - 0.04, iz + 0.54, sw, 0.02, 0.02, '#fff0d8');
+      const n = Math.max(2, Math.floor(sw / 0.9));
+      for (let k = 0; k < n; k++) prod(wx0 + 0.3 + sw * (k + 0.5) / n, y0 + sy + 0.03, iz + 0.3, 0.46, 0.5, (base + row * 3 + k) % 8);
+    });
+    // pedestal de cromo con un producto destacado
+    cyl(ch, F, scx, y0 + 0.45, -1.0, 0.32, 0.9, '#ffffff'); prod(scx, y0 + 0.9, -1.0, 0.5, 0.55, (base + 1) % 8);
+    // spots
+    for (const sx of [scx - sw / 3, scx, scx + sw / 3]) { box(me, F, sx, y1 - 0.06, -1.2, 0.2, 0.12, 0.2, '#1a1418'); const top = local(F, sx, y1 - 0.14, -1.2); spotCone(top.x, top.y, top.z, 0.12, 0.9, y1 - y0 - 0.2, '#fff0dc', 0.1); }
+    // vidrio, vinilo con la dirección y puerta
+    ctx.b('shopglass').quad(local(F, wx0, y0, 0.06), local(F, wx1, y0, 0.06), local(F, wx1, y1, 0.06), local(F, wx0, y1, 0.06), '#ffffff');
+    const vw = Math.min(wx1 - wx0 - 0.3, 4.2); urlQ(F, scx, y0 + 0.32, 0.09, vw, vw / 8, 'vinyl');
+    box(gl, F, dx, 1.5, 0.02, 1.4, 3.0, 0.04, '#e8d0c0'); box(so, F, dx, 1.5, 0.06, 0.05, 3.0, 0.05, '#1a1014');
+    for (const s2 of [-1, 1]) box(ch, F, dx + s2 * 0.75, 1.55, 0.18, 0.08, 3.1, 0.08, '#ffffff');
+    // luz sobre la vereda
+    const p = local(F, scx, 0, 1.8); addDecal(p.x, p.z, (wx1 - wx0) * 0.95, 3.2, S.rot || 0, '#ffe2c8', 0.22, 'pool', -1, 3);
+    const p2 = local(F, scx, 0, 0.3); addDecal(p2.x, p2.z, (wx1 - wx0) * 0.9, 5, (S.rot || 0) + Math.PI, '#ffb89a', 0.12, 'streak', -1, 3);
+    const h1 = local(F, scx, 2.0, 0.8); ctx.halo(h1.x, h1.y, h1.z, col('#ffe0c0').clone().multiplyScalar(0.35), 4.2);
+    const h2 = local(F, 0, 4.35, 1.2); ctx.halo(h2.x, h2.y, h2.z, col('#ff2a1e').clone().multiplyScalar(0.25), w * 0.6);
+  }
+  // kiosco EuforiaX de esquina (sólo preservativos y lubricantes): cabina negra y cromo, mostrador, toldo,
+  // cabecera de luz con el logo, estantes con cajitas de colores y frascos
+  function buildKiosks(lv) {
+    for (const o of lv.colliders || []) if (o.model === 'kiosk') { try { buildKiosk(lv, o); } catch (e) { console.warn('[VS_World] kiosco', e); } }
+  }
+  function buildKiosk(lv, o) {
+    const F = frameAt(o.x, o.z, o.face || 0, gh(lv, o.x, o.z)), w = 2.4, d = 1.5, H = 2.45;
+    const so = ctx.b('solid'), me = ctx.b('metal'), gl = ctx.b('glow'), ch = ctx.b('chrome'), st = ctx.b('store'), rnd = rng(hash('kiosk' + o.x));
+    const BLACK = '#0a0708', fz = d / 2, oy0 = 1.0, oy1 = 2.05;
+    // cuerpo: fondo, costados, frente bajo, techo y dintel
+    box(me, F, 0, H / 2, -fz + 0.05, w, H, 0.1, BLACK);
+    for (const s2 of [-1, 1]) box(me, F, s2 * (w / 2 - 0.05), H / 2, 0, 0.1, H, d, BLACK);
+    box(me, F, 0, oy0 / 2, fz - 0.05, w, oy0, 0.1, BLACK);
+    box(me, F, 0, (oy1 + H) / 2, fz - 0.05, w, H - oy1, 0.1, BLACK);
+    box(me, F, 0, H + 0.04, 0, w + 0.12, 0.08, d + 0.12, '#141014');
+    for (const s2 of [-1, 1]) for (const z of [-fz, fz]) box(ch, F, s2 * w / 2, H / 2, z, 0.07, H, 0.07, '#ffffff');
+    box(ch, F, 0, 0.06, fz + 0.01, w, 0.12, 0.04, '#ffffff');
+    // mostrador de cromo
+    box(ch, F, 0, oy0 + 0.02, fz + 0.12, w - 0.1, 0.05, 0.36, '#ffffff');
+    // interior: fondo cálido, estantes con cajitas y frascos
+    gl.quad(local(F, -w / 2 + 0.1, 0.2, -fz + 0.11), local(F, w / 2 - 0.1, 0.2, -fz + 0.11), local(F, w / 2 - 0.1, H - 0.1, -fz + 0.11), local(F, -w / 2 + 0.1, H - 0.1, -fz + 0.11), '#f4e6d4');
+    gl.quad(local(F, -w / 2 + 0.1, H - 0.08, -fz + 0.1), local(F, w / 2 - 0.1, H - 0.08, -fz + 0.1), local(F, w / 2 - 0.1, H - 0.08, fz - 0.1), local(F, -w / 2 + 0.1, H - 0.08, fz - 0.1), '#fff4e0');
+    const CB = ['#e0102a', '#ff8a1e', '#ffd21a', '#2ec4ff', '#9b5cff', '#ff4fa0', '#24d36a', '#f4f0ea', '#111014'];
+    [1.15, 1.55, 1.95].forEach((sy) => {
+      box(so, F, 0, sy, -fz + 0.32, w - 0.3, 0.035, 0.42, '#0c0a0c'); box(gl, F, 0, sy - 0.03, -fz + 0.53, w - 0.3, 0.015, 0.015, '#fff0d8');
+      for (let x = -w / 2 + 0.3; x < w / 2 - 0.3; x += 0.17) {
+        if (rnd() < 0.3) { const hh = 0.16 + rnd() * 0.08; cyl(so, F, x, sy + 0.02 + hh / 2, -fz + 0.3, 0.05, hh, CB[Math.floor(rnd() * 6)]); cyl(so, F, x, sy + 0.04 + hh, -fz + 0.3, 0.03, 0.05, '#f4f0ea'); }
+        else box(so, F, x, sy + 0.1, -fz + 0.3, 0.14, 0.18, 0.06, CB[Math.floor(rnd() * CB.length)]);
+      }
+    });
+    // foto real del lubricante (atlas de la tienda) en un exhibidor sobre el mostrador
+    const UV = (window.VS_Tex && VS_Tex.STORE_UV) || null;
+    if (UV) { const u = UV.prod(3), x = w / 2 - 0.45, z = fz + 0.1; box(so, F, x, oy0 + 0.3, z - 0.02, 0.4, 0.5, 0.03, '#ffffff'); st.quad(local(F, x - 0.19, oy0 + 0.06, z), local(F, x + 0.19, oy0 + 0.06, z), local(F, x + 0.19, oy0 + 0.54, z), local(F, x - 0.19, oy0 + 0.54, z), '#ffffff', [[u[0], u[1]], [u[2], u[1]], [u[2], u[3]], [u[0], u[3]]]); }
+    // fishbowl de preservativos sobre el mostrador
+    for (let k = 0; k < 7; k++) box(so, F, -0.5 + (k % 4) * 0.09, oy0 + 0.08 + Math.floor(k / 4) * 0.05, fz + 0.15 + (k % 2) * 0.05, 0.08, 0.02, 0.08, CB[k], k * 0.7);
+    // cabecera de luz con logo y cartelitos
+    box(so, F, 0, H + 0.36, fz - 0.1, w + 0.1, 0.56, 0.3, '#060405');
+    urlQ(F, 0, H + 0.36, fz + 0.06, w, w / 8 * 1.6, 'kiosk', col('#ffffff').clone().multiplyScalar(1.2));
+    urlQ(F, 0, oy0 * 0.55, fz + 0.01, w - 0.2, (w - 0.2) / 8, 'kiosk2', col('#ffffff').clone().multiplyScalar(1.1));
+    for (const s2 of [-1, 1]) {          // costados: dirección en vinilo
+      const x = s2 * (w / 2 + 0.002); const U = VS_Tex.URL_UV.plaque, A = s2 > 0 ? fz - 0.1 : -fz + 0.1, B = -A;
+      ctx.b('url').quad(local(F, x, 1.5, A), local(F, x, 1.5, B), local(F, x, 1.5 + (d - 0.2) / 8, B), local(F, x, 1.5 + (d - 0.2) / 8, A), '#ffffff', [[U[0], U[1]], [U[2], U[1]], [U[2], U[3]], [U[0], U[3]]]);
+    }
+    // toldo rojo y negro a rayas
+    const aw0 = H - 0.05, ax = w / 2 + 0.1;
+    for (let k = 0; k < 8; k++) {
+      const xa = -ax + (2 * ax) * k / 8, xb = -ax + (2 * ax) * (k + 1) / 8, c2 = k % 2 ? '#0c0809' : '#c0001c';
+      so.quad(local(F, xb, aw0, fz), local(F, xa, aw0, fz), local(F, xa, aw0 - 0.32, fz + 0.75), local(F, xb, aw0 - 0.32, fz + 0.75), c2);
+      so.quad(local(F, xa, aw0, fz), local(F, xb, aw0, fz), local(F, xb, aw0 - 0.32, fz + 0.75), local(F, xa, aw0 - 0.32, fz + 0.75), c2);
+    }
+    gl.phase = -1; box(gl, F, 0, aw0 - 0.34, fz + 0.76, 2 * ax, 0.05, 0.03, '#ff3a2a');
+    for (let k = 0; k < 9; k++) gl.addGeo(G.bulb, place(F, -ax + 0.1 + k * (2 * ax - 0.2) / 8, aw0 - 0.4, fz + 0.76, 0.08, 0.08, 0.08), '#ffe2b0');
+    const p = local(F, 0, 1.6, fz + 0.6); ctx.halo(p.x, p.y, p.z, col('#ffe0c0').clone().multiplyScalar(0.45), 2.6);
+    const hp = local(F, 0, H + 0.36, fz + 0.8); ctx.halo(hp.x, hp.y, hp.z, col('#ff3a2a').clone().multiplyScalar(0.3), 2.8);
+    const fp = local(F, 0, 0, fz + 1.4); addDecal(fp.x, fp.z, 2.8, 2.4, o.face || 0, '#ffe0c0', 0.22, 'pool', -1, 2);
+  }
   function buildRoofSigns(lv) {
     const rf = ctx.b('roof'), me = ctx.b('metal');
     for (const R of (lv.decor || {}).roofSigns || []) {
@@ -1268,6 +1677,32 @@ window.VS_World = (() => {
     ctx.beams.forEach((b, k) => im.setColorAt(k, col(b.color).clone().multiplyScalar(0.22)));
     ctx.track(g); ctx.track(m); root.add(im); ctx.beamMesh = im;
   }
+  // humo / niebla de máquina en las puertas de los boliches: Points aditivos que suben y se abren (una llamada)
+  const SMOKE_N = 18;
+  function buildSmoke() {
+    const src = ctx.smoke || []; if (!src.length || !ctx.M.radial) return;
+    const n = src.length * SMOKE_N, g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    const m = new T.PointsMaterial({ map: ctx.M.radial, size: 3.2, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false, fog: true });
+    const pts = new T.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 6; pts.name = 'efx-smoke';
+    ctx.track(g); ctx.track(m); root.add(pts); ctx.smokePts = pts;
+  }
+  function stepSmoke() {
+    const pts = ctx.smokePts; if (!pts) return;
+    const P = pts.geometry.attributes.position, C = pts.geometry.attributes.color, src = ctx.smoke;
+    for (let j = 0; j < src.length; j++) {
+      const S = src[j], tx = S.nz, tz = -S.nx, beat = 0.6 + 0.6 * uBeat.value.getComponent(Math.min(3, Math.max(0, S.i)));
+      for (let k = 0; k < SMOKE_N; k++) {
+        const id = j * SMOKE_N + k, t = (time * 0.09 + k / SMOKE_N + j * 0.13) % 1, side = Math.sin(k * 12.9898) * 2.6, w = Math.sin(time * 0.4 + k);
+        const out = 0.4 + t * 2.6, x = S.x + S.nx * out + tx * (side * (0.4 + t) + w * 0.4), z = S.z + S.nz * out + tz * (side * (0.4 + t) + w * 0.4);
+        P.setXYZ(id, x, S.y + t * 2.2 + Math.abs(side) * 0.1, z);
+        const f = Math.sin(Math.PI * t) * 0.075 * beat, c = S.color;
+        C.setXYZ(id, (c.r * 0.6 + 0.4) * f, (c.g * 0.6 + 0.35) * f, (c.b * 0.6 + 0.35) * f);
+      }
+    }
+    P.needsUpdate = true; C.needsUpdate = true;
+  }
   const _bm = new T.Matrix4(), _bq = new T.Quaternion(), _be = new T.Euler(), _bp = new T.Vector3(), _bs = new T.Vector3();
   function stepBeams() {
     const im = ctx.beamMesh; if (!im) return;
@@ -1302,7 +1737,7 @@ window.VS_World = (() => {
     if (th.fog) sky.material.uniforms.fogC.value.set(th.fog);
     if (th.sun) moon.color.set(th.sun);
     const steps = [buildGround, buildBlocks, buildClubs, buildStore, buildLamps, buildTrees, buildProps, buildBillboards, buildPride, buildLetters,
-      buildRoofSigns, buildScreens, buildBanners, buildStrings, buildPuddles, buildLogos, buildArrow];
+      buildRoofSigns, buildScreens, buildBanners, buildStrings, buildPuddles, buildLogos, buildArrow, buildUrls, buildKiosks, buildSmoke];
     for (const f of steps) { try { f(lv); } catch (e) { console.error('[VS_World] ' + f.name, e); } }
     try { buildBeams(); buildBlob(); flush(); buildCrowd(lv); } catch (e) { console.error('[VS_World] flush', e); }
     computeOrbit(lv);
@@ -1340,6 +1775,8 @@ window.VS_World = (() => {
     stepBeams();
     stepMachine();
     stepArrow(s);
+    if (ctx.tickerTex) ctx.tickerTex.offset.x = (time * 0.03) % 1;
+    stepSmoke(dt);
     if (ctx.led) { ctx.ledT = (ctx.ledT || 0) + dt; if (ctx.ledT > 0.1) { ctx.ledT = 0; try { ctx.led.update(time); } catch (e) { ctx.led = null; } } }
     cheerLv = Math.max(0, cheerLv - dt * 0.25);
     if (ctx.crowd) {
