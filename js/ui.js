@@ -164,6 +164,7 @@
   function registerHtml() {
     return '<div class="card narrow center">' + brandBar() + '<h1 class="h1">' + h(t('reg.title')) + '</h1><p class="lead">' + h(t('reg.text')) + '</p>' +
       '<a class="btn primary" href="' + h(C.registerUrl) + '">' + h(t('reg.btn')) + '</a>' +
+      '<button type="button" class="btn ghost" data-act="regDone">' + h(t('reg.done')) + '</button>' +
       '<p class="note">' + h(t('reg.note')) + '</p></div>';
   }
   function backBtn(to) { return '<button type="button" class="btn ghost small back" data-act="back" data-to="' + to + '">← ' + h(t('nav.back')) + '</button>'; }
@@ -650,6 +651,7 @@
       case 'ageReset': ageClearBlock(); render('age'); break;
       case 'back': api.screen(b.getAttribute('data-to')); break;
       case 'leadContinue': api.screen('rider'); break;
+      case 'regDone': storeSet('efx.registered', '1'); api.screen('rider'); break;
       case 'notYou':
         L.forget(); S.lead = null; S.editing = true;
         S.form = { name: '', email: '', age: '', consent: false, optin: false }; S.errs = {};
