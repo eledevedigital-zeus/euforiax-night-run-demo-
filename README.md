@@ -2,7 +2,7 @@
 
 Demo jugable de **EFX Night Run**, el juego de [EuforiaX](https://euforiax.com.ar).
 
-**Jugar:** https://eledevedigital-zeus.github.io/euforiax-night-run-demo-/
+**Jugar:** https://juego.euforiax.com.ar/ (registro en https://euforiax.com.ar/euforiax-game/)
 
 Esta versión no tiene servidor y no guarda datos. El código completo está en `eledevedigital-zeus/euforiax-night-run`.
 
