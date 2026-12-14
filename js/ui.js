@@ -155,6 +155,17 @@
   /* ---------- marca ---------- */
   function wordmark(cls) { return '<span class="wm ' + (cls || '') + '"><img class="wm-img" src="assets/brand/logo-euforiax.png" alt="EuforiaX" decoding="async"></span>'; }
   function brandBar() { return '<div class="brandbar">' + wordmark() + '<span class="brand-by">' + h(t('app.title')) + '</span></div>'; }
+  function extLead() { return C.leadMode === 'external'; }
+  function registered() {
+    var p = safe(function () { return new URLSearchParams(window.location.search).get(C.registerParam || 'via'); });
+    if (p && p === (C.registerValue || 'efx')) storeSet('efx.registered', '1');
+    return store('efx.registered') === '1';
+  }
+  function registerHtml() {
+    return '<div class="card narrow center">' + brandBar() + '<h1 class="h1">' + h(t('reg.title')) + '</h1><p class="lead">' + h(t('reg.text')) + '</p>' +
+      '<a class="btn primary" href="' + h(C.registerUrl) + '">' + h(t('reg.btn')) + '</a>' +
+      '<p class="note">' + h(t('reg.note')) + '</p></div>';
+  }
   function backBtn(to) { return '<button type="button" class="btn ghost small back" data-act="back" data-to="' + to + '">← ' + h(t('nav.back')) + '</button>'; }
 
   /* ---------- íconos de categoría (placeholders de producto) ---------- */
@@ -347,6 +358,7 @@
       '<em class="err" id="e-' + id + '" role="alert">' + (err ? h(err) : '') + '</em></label>';
   }
   function leadHtml() {
+    if (extLead()) return registerHtml();
     if (S.lead && !S.editing) {
       var first = String(S.lead.name || '').split(/\s+/)[0] || S.lead.name;
       return '<div class="card narrow">' + brandBar() + '<h1 class="h1">' + h(t('lead.welcomeBack', { name: first })) + '</h1><p class="lead">' + h(t('lead.welcomeSub')) + '</p>' +
@@ -388,7 +400,7 @@
     var hairs = HAIR_COLORS.map(function (col) {
       return '<button type="button" class="sw' + (c.hair.color === col ? ' on' : '') + '" data-act="hair" data-v="' + col + '" style="--c:' + col + '" aria-pressed="' + (c.hair.color === col) + '" aria-label="' + h(t('rider.hair') + ' ' + col) + '"></button>';
     }).join('');
-    return '<div class="card wide rider">' + backBtn('lead') + brandBar() +
+    return '<div class="card wide rider">' + backBtn(extLead() ? 'age' : 'lead') + brandBar() +
       '<h1 class="h1 rider-h">' + h(t('rider.title')) + '</h1><p class="lead rider-sub">' + h(t('rider.sub')) + '</p>' +
       '<div class="rider-grid"><div class="pv"><div id="pv-host" class="pv-host" style="--accent:' + h(c.accent) + '"></div>' +
       '<button type="button" class="btn ghost small" data-act="random">' + h(t('rider.random')) + '</button>' +
@@ -1006,6 +1018,10 @@
       if (!initialized) return;
       if (name === 'lang' || name === 'country' || name === 'city') name = ageOk() ? 'lead' : 'age';
       if ((name === 'lead' || name === 'rider' || name === 'brief') && !ageOk()) name = 'age';
+      if (extLead()) {                      /* registro externo: sin registro → pantalla «Registrate»; con registro → personaje */
+        if (name === 'lead' && registered()) name = 'rider';
+        else if ((name === 'rider' || name === 'brief') && !registered()) name = 'lead';
+      }
       var prev = cur;
       cur = name;
       if (name !== 'rider') disposePreview();

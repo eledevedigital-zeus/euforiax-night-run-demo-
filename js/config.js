@@ -95,6 +95,13 @@
     minAge: 18,
     seconds: 60,
     leadsEndpoint: null,
+    /* Registro externo: los datos (nombre, mail, edad, acepto) se cargan en el formulario Tailform de
+       euforiax.com.ar/euforiax-game/, que al enviarse redirige al juego con ?via=efx.
+       El juego no pide ni guarda datos personales. Poné leadMode: 'internal' para volver al formulario propio. */
+    leadMode: 'external',
+    registerUrl: 'https://euforiax.com.ar/euforiax-game/',
+    registerParam: 'via',
+    registerValue: 'efx',
     couponEndpoint: null,
     coupon: coupon,
     styles: styles,

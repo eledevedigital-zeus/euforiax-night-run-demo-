@@ -20,6 +20,10 @@
     'age.blockedText': 'Este juego es solo para mayores de 18 años. ¡Te esperamos cuando llegues a la edad!',
     'age.back': 'Me equivoqué, volver',
 
+    'reg.title': 'Registrate para jugar',
+    'reg.text': 'Para jugar EFX Night Run y llevarte tu cupón, completá tus datos en euforiax.com.ar. Al terminar te traemos de vuelta acá.',
+    'reg.btn': 'Ir a registrarme',
+    'reg.note': 'Tus datos los guarda EuforiaX en su tienda; el juego no los recibe.',
     'lead.title': 'Entrá a la noche',
     'lead.intro': 'Dejanos tus datos para guardar tu puntaje y darte tu cupón si lográs juntar E·F·X.',
     'lead.name': 'Nombre y apellido',
@@ -191,6 +195,10 @@
     'age.blockedText': 'This game is for people over 18 only. We will be here when you are old enough!',
     'age.back': 'My mistake, go back',
 
+    'reg.title': 'Sign up to play',
+    'reg.text': 'To play EFX Night Run and get your coupon, fill in your details at euforiax.com.ar. When you are done we bring you back here.',
+    'reg.btn': 'Go to sign up',
+    'reg.note': 'EuforiaX keeps your details in its store; the game never receives them.',
     'lead.title': 'Step into the night',
     'lead.intro': 'Leave your details so we can save your score and give you your coupon if you collect E·F·X.',
     'lead.name': 'Full name',
